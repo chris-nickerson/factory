@@ -2,7 +2,7 @@
 
 I want coding agents to understand a problem before they change code, make the smallest change that holds up, and give me enough evidence to decide what to do next. Sometimes that means shipping a small fix. Sometimes it means finding the missing evidence, simplifying a design, or leaving the code alone. I’m building Software Factory to grow into a way of working across the whole engineering task, from the first question through the pull request.
 
-Today, Factory is an installable agent skill and a local CLI. The skill reads your request, chooses a workflow, and carries your constraints through the work using the repository’s own instructions and tools. The CLI runs checks, saves what happened, and coordinates separate model sessions when a workflow calls for them.
+Today, Factory is an installable agent skill and a local CLI. The skill chooses checks and review based on the implementation. For a timing adjustment, that might mean watching the interaction and running the project’s checks. If the same change also affects when a result is saved, the agent can add an interruption test and an independent review before opening the PR. The CLI runs checks, saves what happened, and coordinates separate model sessions when a workflow calls for them.
 
 ## What you can ask for
 

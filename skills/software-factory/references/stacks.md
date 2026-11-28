@@ -1,6 +1,6 @@
 # Deliver a stack of pull requests
 
-Use a stack when each change needs its predecessor and reviewers should be able to review each increment on its own. Independent PRs can each follow [full delivery](delivery.md). For a status request, inspect the stack once. For a build or babysit request, carry it through the requested review state. Landing requires the user's authority for the PRs being merged. Keep any named human-owned PR at its requested stopping point.
+Use a stack when each change needs its predecessor and reviewers should be able to review each increment on its own. For a status request, inspect the stack once. For a build or babysit request, carry it through the requested review state. Landing requires the user's authority for the PRs being merged. Keep any named human-owned PR at its requested stopping point.
 
 ## Establish the chain
 
@@ -10,7 +10,7 @@ On GitHub, `gh pr view NUMBER --json url,state,headRefName,headRefOid,baseRefNam
 
 ## Build or repair the stack
 
-1. Give each change a worktree and compare it with its immediate parent. Use [full delivery](delivery.md) for the scoped change, including an independent review and behavioral check at the exact base and head. During construction, push and open each requested PR against its intended base. Read back each published link. The coordinator owns base changes.
+1. Give each change a worktree and compare it with its immediate parent. Choose the [implementation workflow](../SKILL.md#choose-how-to-implement-a-change) for each change. Keep the stack’s independent review and behavioral check at its exact base and head. During construction, push and open each requested PR against its intended base. Read back each published link. The coordinator owns base changes.
 2. Work on the lowest PR whose failure holds up the others. Trace a failed check or review finding to the change that introduced it, fix it on the owning branch and publish within the requested scope. Batch related repairs. Keep unaffected work going where dependencies permit. Apply any requested round limit across the agreed scope.
 3. When a parent moves, fetch and reconcile the child with its new parent. For a rewritten parent, replay only the child's commits from the previous parent tip. Inspect the resulting diff for lost child changes or duplicated parent changes. Check for concurrent pushes before updating a remote branch. Refresh behavioral evidence and independent review for the changed base and head, and recheck the forge. Repeat bottom-up.
 4. For a review-ready handoff, list the PRs bottom-up with their actual bases, head commits, behavioral evidence, checks and remaining human decisions. End here when the user wants to land the stack themselves.

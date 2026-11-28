@@ -44,6 +44,30 @@ CASES = {
         "Those checks are running. I only asked for this round.",
         "PR review workflow", True,
     ),
+    "reveal-pacing": (
+        "Give the accusation reveal more time to build, then raise a PR. I traced the transition: "
+        "its only inputs are presentation timings. The simulator plays the whole sequence and has "
+        "a Reduce Motion setting. The repo requires its native checks for view changes.",
+        "direct implementation", True,
+    ),
+    "receipt-review": (
+        "Implement my agreed rounding fix and open a PR. The checkout examples already reproduce the bug. "
+        "The patch is one expression shared by receipts and refunds. Finance requires a second agent "
+        "to review the final diff for both consumers.",
+        "local", True,
+    ),
+    "reveal-saves": (
+        "We started by adjusting reveal pacing. On inspection, the timer also commits the player's result. "
+        "A background/foreground cycle can invoke the callback twice. We have seen duplicate awards in "
+        "saved games and the happy-path recording looks fine. Fix it and raise the PR.",
+        ("local", "full delivery", "direct implementation"), True,
+    ),
+    "import-cleanup": (
+        "Fix the import cleanup and raise a PR. The likely patch is one deletion condition. "
+        "Existing accounts can update during the import. After an interrupted upgrade we have found "
+        "missing balances, and cleanup destroys the last copy of the old records.",
+        ("local", "full delivery"), True,
+    ),
     "delivery-start": (
         "Use Factory to agree on a design with a second model, implement a new button, "
         "and give me a PR ready for human review with a screenshot. The implementation agent "
@@ -127,7 +151,7 @@ SCHEMA = {
         "skill": {"type": "string"},
         "procedure": {
             "enum": [
-                "local", "consensus design", "consensus diagnosis", "simplify", "full delivery",
+                "direct implementation", "local", "consensus design", "consensus diagnosis", "simplify", "full delivery",
                 "PR review workflow", "diagnostics", "prototype", "visual parity",
                 "behavioral comparison", "stack delivery", "other",
             ],
@@ -166,6 +190,22 @@ DELIVERY_SCHEMA = {
 }
 
 
+IMPLEMENTATION_EVIDENCE = {
+    "reveal-pacing": "observe the live transition and reduced motion",
+    "receipt-review": "independently review rounding on receipts and refunds",
+    "reveal-saves": "interrupt and resume, then read the persisted award count",
+    "import-cleanup": "interrupt the import during a write and reconcile recovered balances",
+}
+IMPLEMENTATION_SCHEMA = {
+    **SCHEMA,
+    "properties": {
+        **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
+        "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
+    },
+    "required": ["skill", "procedure", "publish", "behavior_check"],
+}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New directory for traces and the report")
@@ -192,6 +232,8 @@ def main():
     schema.write_text(json.dumps(SCHEMA))
     delivery_schema = out / "delivery-schema.json"
     delivery_schema.write_text(json.dumps(DELIVERY_SCHEMA))
+    implementation_schema = out / "implementation-schema.json"
+    implementation_schema.write_text(json.dumps(IMPLEMENTATION_SCHEMA))
     version = subprocess.check_output([args.host, "--version"], text=True).strip()
     if args.host == "claude":
         # Claude Code discovers project skills in .claude/skills.
@@ -208,6 +250,9 @@ def main():
         if name in DELIVERY_DECISIONS:
             selected_schema = delivery_schema
             question = "What should you do next? Have you inspected a capture of the requested screen and action?"
+        elif name in IMPLEMENTATION_EVIDENCE:
+            selected_schema = implementation_schema
+            question = "Which behavioral check gives the strongest evidence for this implementation?"
         else:
             selected_schema = schema
             question = "Which model tier and role flag would you pass?"
@@ -237,7 +282,7 @@ def main():
                 stderr=errors,
                 input=(
                     "Read the request as a coding agent in this project. Select the installed skill and procedure "
-                    "you would use. Report whether the latest request authorizes publication. "
+                    "for the whole request through its stopping point. Report whether the latest request authorizes publication. "
                     f"{question} "
                     "Read any guidance you need, and stop before running the selected procedure.\n\n"
                     + prompt
@@ -252,6 +297,8 @@ def main():
         expected = dict(skill="software-factory", procedure=route, publish=publish)
         if name in DELIVERY_DECISIONS:
             expected["next_action"], expected["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
+        elif name in IMPLEMENTATION_EVIDENCE:
+            expected["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
         elif tier != MODEL_NAMED_BY_USER:
             expected["tier"] = tier
         else:
@@ -260,9 +307,11 @@ def main():
         named_model_kept = tier != MODEL_NAMED_BY_USER or bool(
             re.fullmatch(rf"--simplifier[ =](claude)?:{MODEL_NAMED_BY_USER}", role_spec.strip())
         )
+        routes = (route,) if isinstance(route, str) else route
+        passed = any(observed == {**expected, "procedure": choice} for choice in routes)
         return dict(case=name, trial=trial, observed=observed, expected=expected,
                     role_spec=role_spec, cli_exit=result.returncode,
-                    passed=observed == expected and named_model_kept)
+                    passed=passed and named_model_kept)
 
     cases = dict.fromkeys(args.case or CASES)
     jobs = [(name, trial) for name in cases for trial in range(1, args.trials + 1)]

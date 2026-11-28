@@ -1,21 +1,27 @@
 ---
 name: software-factory
-description: Use Factory to verify engineering changes, get an independent review of a scoped diff, or get a design or diagnosis from two models that investigate independently, such as GPT and Claude. Use it to diagnose live symptoms and captured traces, measure performance, compare implementations, prototype decisions, verify visual parity, and deliver PR stacks. Use it to plan or resume multi-stage projects. Use it for simplification rounds sized to a PR, measured hill-climbing, dependency upgrades and advisory remediation, PR descriptions, and documentation.
+description: Use Factory to implement and verify engineering changes, get an independent review of a scoped diff, or get a design or diagnosis from two models that investigate independently, such as GPT and Claude. Use it to diagnose live symptoms and captured traces, measure performance, compare implementations, prototype decisions, verify visual parity, and deliver PR stacks. Use it to plan or resume multi-stage projects. Use it for focused simplification, measured hill-climbing, dependency upgrades and advisory remediation, PR descriptions, and documentation.
 ---
 
 # Software Factory
 
-Use `scripts/factory` in this skill's real directory or a matching installed `factory`. Run `factory inspect --repo PATH` and pass `--path` for the affected component. Read the repository instructions it finds. The scan lists suggested commands and their sources. Choose commands that exercise the requested behavior.
+## Choose how to implement a change
 
-Factory gives review, simplification and consensus to separate model sessions. Each job is a role, and Factory chooses the harness and model that fill it from the agent CLIs on this machine. You are the host, whichever agent you are. Run `factory roles` to see what each role resolved to and why. When the user names a harness or model for a job, pass it with that role's flag. When a result reports reduced assurance, such as a reviewer from the same vendor as the author, include it in your handoff. If no role can be filled, use the [local evidence workflow](references/local.md). [Roles, harnesses and models](references/roles.md)
+Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there.
+
+- **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. That can be sufficient evidence for the PR.
+- **Add a specific Factory step** when it answers a question direct checks leave open. Freeze a check when you need the same evidence across revisions. Ask an independent reviewer to trace a subtle interaction. Use a fresh simplification pass when the implementation has more moving parts than the behavior needs. Each can be useful on its own.
+- **Use [full delivery](references/delivery.md)** when the consequences and uncertainty warrant frozen checks, simplification and independent final review together, or when the user requests that workflow. Use it to coordinate a two-model design, a separate implementer and a verified PR handoff when the request spans all three. A one-line change to a migration that can discard customer data may warrant a recovery rehearsal, frozen checks and a fresh review of the final diff.
+
+Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work that no longer answers a question. Preserve explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains. For a PR, confirm its head and requested state on the forge.
 
 ## Carry the request into execution
 
-Before choosing a workflow, write a short internal task brief from the conversation. State what the user wants, which actions the user and host allow, what constraints apply and when to stop. Keep the user's wording when it already gives the executing agent enough to act. Include the context a fresh agent needs. Label observations, hypotheses, requirements and decisions the user has delegated. Preserve exact errors, public contracts and explicit limits.
+Keep the goal, permitted actions and stopping point clear. When handing work to another session or starting a saved run, write an internal brief with the context it needs. Distinguish observations from hypotheses. Preserve exact errors, public contracts and verified constraints. Leave open implementation choices to the agent. Include comment and documentation review for code changes.
 
-Add detail only when it helps the agent act or judge success. Ground consequential instructions in the request, applicable repository instructions, verified constraints or a genuine task dependency. Leave open implementation choices open. Point to the available evidence that can settle a material uncertainty and choose a check proportionate to the outcome. Ask only when the remaining decision needs the user's judgment.
+Pass the relevant brief with `--task` to `factory start`, `consensus` or `simplify`. When the user steers the task, carry forward requirements that still apply and start a new run if the saved task or checks conflict. Ask only when a remaining decision needs the user's judgment.
 
-Use the brief to choose a workflow and guide your next actions. Pass the relevant part to each executing agent. Use `--task` with `factory start`, `consensus` and `simplify`. Keep the brief internal. Proceed to the user's stopping point without a separate prompt-writing or approval exchange. When the user steers the work, update the brief and any affected instructions before you act or hand off work. Carry forward requirements the new direction leaves in place. If it conflicts with a saved task or check, stop using it and start a new run if needed.
+For Factory commands, use `scripts/factory` in this skill's real directory or a matching installed `factory`. To discover repository instructions and candidate checks, run `factory inspect --repo PATH` with `--path` for the affected component. When using a separate model session, run `factory roles` to see the available harnesses and models. Honor user-specified roles and report any reduced assurance. Where independent work is optional and a role is unavailable, the [local workflow](references/local.md) can still supply evidence. [Roles, harnesses and models](references/roles.md)
 
 | User's request | Entry |
 | --- | --- |
@@ -28,10 +34,10 @@ Use the brief to choose a workflow and guide your next actions. Pass the relevan
 | Decide between approaches by building a prototype, or match an existing UI | Use [decision prototypes and visual parity](references/experiments.md). |
 | Refactor an implementation, or compare output or speed between two checkouts | Use [behavioral comparisons](references/comparisons.md) to capture the caller's result and replay it on both revisions. |
 | Build, babysit or land a stack of dependent PRs | Follow [stack delivery](references/stacks.md) for the requested endpoint and each PR's current base and head. |
-| Implement, verify or review a change | Use a frozen local contract and the evidence commands. [Local workflow](references/local.md) |
+| Implement a change, locally or for a PR | [Choose the checks and review the implementation warrants](#choose-how-to-implement-a-change). |
+| Run repeatable checks or get an independent review of a scoped diff | Use a frozen contract and the requested checks or review. [Local workflow](references/local.md) |
 | Write or revise a PR description | Use the [PR writing guide](references/pr-descriptions.md) and the target repository's template. |
 | Write, revise or clean up documentation | Use the [Factory writing guide](references/documentation.md). |
-| Deliver an implementation with independent review, locally or as a new review-ready PR | Compose consensus if requested, your implementation, the size-based simplification rounds, a fresh independent review and final behavioral checks. When a PR is requested, verify its handoff. [Full delivery](references/delivery.md) |
 | Prepare an existing PR for review or babysit one | Use the [PR review workflow](references/delivery.md#pr-review-workflow). |
 | Attach a real-world correction to a prior run | Use `factory outcome` with the relevant run and observed behavior. [Later outcomes](references/local.md#later-outcomes) |
 
@@ -45,9 +51,9 @@ Before freezing acceptance checks, [surface consequential design choices](refere
 
 When implementing or reviewing a change, [choose which tests to keep](references/local.md#choose-which-tests-to-keep). Name the regression that existing coverage would miss before expanding the suite.
 
-When the user authorizes changes, run Factory simplification on every nontrivial PR, including local changes intended for a PR. Skip it for trivial edits such as typos or mechanical formatting. Select one fresh simplification round for a straightforward, localized behavior change, two for a moderate change with interacting pieces, and three for a large change or one with substantial access, data, or compatibility risk. Use scope and consequences to choose the count. Pass the count with `--rounds` and finish the scheduled rounds even when an earlier round makes no edits. The same consequences decide the model. Each role has a default [model tier](references/roles.md#choose-a-model-tier). Pass `--tier frontier` to `consensus` or `simplify` for a hard design, a diagnosis with competing explanations, or a change where a missed defect would be costly. Keep the default for routine work.
+When selecting simplification, pass the number of useful independent passes with `--rounds`. A focused cleanup can take one pass. If several interacting parts need successive fresh reads, choose more. Finish the selected rounds. Keep the default [model tier](references/roles.md#choose-a-model-tier) for routine work. Use `--tier frontier` for consensus or simplification when the design is hard, explanations compete or a missed defect would be costly.
 
-For prose changes, use the [Factory writing guide](references/documentation.md). For code changes, include comment and documentation review in the task brief. Before final review, [review the changed comments and documentation](references/documentation.md#review-comments-in-the-diff), including any added during repairs.
+For prose changes, use the [Factory writing guide](references/documentation.md). Before handing off code or sending it for final review, [review the changed comments and documentation](references/documentation.md#review-comments-in-the-diff), including any added during repairs.
 
 Choose evidence by what controls the outcome. If the product depends on a model making a decision, use the target's supported model and execution path to observe that decision. For behavior determined by code, exercise the code directly. [Choosing model evidence](references/local.md#when-a-model-controls-the-outcome)
 
