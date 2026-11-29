@@ -29,6 +29,8 @@ class FactoryTests(unittest.TestCase):
             XDG_CONFIG_HOME=str(self.home / "config"),
             FACTORY_HOST="none",
         )
+        # Installer tests set HOME; a real Claude Code configuration must not leak in.
+        self.env.pop("CLAUDE_CONFIG_DIR", None)
         self.git("init", "-q", "-b", "trunk")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "user.name", "fixture")
@@ -632,6 +634,56 @@ class FactoryTests(unittest.TestCase):
         install("--remove", home=self.home / "different-home")
         self.assertFalse(skill.exists())
         self.assertFalse(cli.is_symlink())
+
+    def test_default_install_gives_claude_code_the_skill(self):
+        home = self.home / "person"
+        claude = home / ".claude/skills/software-factory"
+        manifest = home / ".local/lib/software-factory/installation.json"
+
+        def install(*args, env=None):
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "install.py"), *args],
+                env={**self.env, "HOME": str(home), **(env or {})},
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return json.loads(result.stdout)
+
+        home.mkdir()
+        install()
+        self.assertFalse(claude.parent.exists(), "No Claude Code configuration, so no directory is created")
+        recorded = json.loads(manifest.read_text())["skill_dirs"]
+        (home / ".claude").mkdir()
+        install()  # factory update calls the same installer with the recorded directories
+        self.assertIn("name: software-factory", (claude / "SKILL.md").read_text())
+        self.assertEqual(
+            (claude / "scripts/factory").resolve(), (home / ".local/bin/factory").resolve()
+        )
+        self.assertEqual(
+            json.loads(manifest.read_text())["skill_dirs"], recorded + [str(claude.parent)]
+        )
+        install("--remove")
+        self.assertFalse(os.path.lexists(claude))
+        self.assertFalse((home / ".agents/skills/software-factory").exists())
+
+        claude.mkdir(parents=True)
+        (claude / "SKILL.md").write_text("someone else's skill")
+        report = install()
+        self.assertIn(str(claude), report["skipped"])
+        self.assertEqual((claude / "SKILL.md").read_text(), "someone else's skill")
+        install("--remove")
+
+        elsewhere = self.home / "claude-config"
+        (elsewhere).mkdir()
+        install(env={"CLAUDE_CONFIG_DIR": str(elsewhere)})
+        self.assertTrue((elsewhere / "skills/software-factory/SKILL.md").is_file())
+        install("--remove")
+
+        custom = self.home / "only-here"
+        install("--skill-dir", str(custom))
+        self.assertTrue((custom / "software-factory/SKILL.md").is_file())
+        self.assertEqual((claude / "SKILL.md").read_text(), "someone else's skill")
 
     def test_doctor_explains_missing_providers_without_blocking_local_profile(self):
         bin_dir = self.home / "bin"

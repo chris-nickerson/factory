@@ -33,7 +33,7 @@ export PATH="$HOME/.local/bin:$PATH"
 factory doctor
 ```
 
-The installer puts the CLI in `~/.local/bin` and the skill in `~/.agents/skills/software-factory`. The skill includes a regular `SKILL.md` for hosts that skip directory symlinks. To keep the CLI available in new shells, add `~/.local/bin` to your shell’s `PATH`.
+The installer puts the CLI in `~/.local/bin` and the skill in `~/.agents/skills/software-factory`. The skill includes a regular `SKILL.md` for hosts that skip directory symlinks. If you use Claude Code, the installer also links the skill into `~/.claude/skills`, or into `skills` under `CLAUDE_CONFIG_DIR` when you set it, because Claude Code reads only its own skills directory. An existing install gains the link on its next `factory update`. The installer leaves a `software-factory` skill it didn't create in place and reports it as skipped. To keep the CLI available in new shells, add `~/.local/bin` to your shell’s `PATH`.
 
 ### Try it on a real task
 

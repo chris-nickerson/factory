@@ -98,6 +98,13 @@ def is_managed_skill_directory(path, current, digests):
     )
 
 
+def claude_skill_root():
+    """Claude Code's personal skills, once Claude Code has a configuration directory."""
+    config = os.environ.get("CLAUDE_CONFIG_DIR")
+    home = Path(config).expanduser() if config else Path.home() / ".claude"
+    return (home / "skills").resolve() if home.is_dir() else None
+
+
 def skill_transition(path):
     return path.with_name("." + path.name + ".previous")
 
@@ -179,6 +186,17 @@ def install(
         raise ValueError(
             "Use the original skill directories for this installation or a different --prefix"
         )
+    # Claude Code reads only its own skills directory. Installs that use the default directories gain it on the
+    # next install or update; explicit --skill-dir choices stay as given.
+    claude = claude_skill_root()
+    skipped = None
+    defaults = {default_skill_root, claude}
+    if not (skill_dirs or remove) and claude and claude not in skills and set(skills) <= defaults:
+        entry = claude / "software-factory"
+        if os.path.lexists(entry) and link_target(entry) != str(current):
+            skipped = str(entry)
+        else:
+            skills.append(claude)
     if prefix.name == ".local" and default_skill_root not in skills:
         default_skill_root = (prefix.parent / ".agents/skills").resolve()
     registration = saved.get("skill_entry", {})
@@ -192,7 +210,7 @@ def install(
                     skill_root.mkdir(parents=True, exist_ok=True)
                 if skill_root.is_dir():
                     locks.enter_context(skill_root_lock(skill_root))
-        return install_release(
+        report = install_release(
             prefix,
             source,
             saved,
@@ -204,6 +222,9 @@ def install(
             dry_run=dry_run,
             commit=commit,
         )
+    if skipped:
+        report["skipped"] = {skipped: "Another skill already uses this path, so Claude Code keeps it."}
+    return report
 
 
 def install_release(
