@@ -271,6 +271,26 @@ class FactoryTests(unittest.TestCase):
         )
         self.assertEqual(report["review_receipt"]["model_identity"], "unreported")
 
+    def test_review_with_only_suggestions_passes_the_gate(self):
+        run = self.start(extra=("--require-review",))
+        (self.repo / "maths.py").write_text("def add(a,b): return a+b\n")
+        bin_dir = self.home / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "codex"
+        fake.write_text(
+            "#!/usr/bin/env python3\nimport sys,json,uuid\ns=sys.stdin.read()\n"
+            "assert 'Blocking' in s and 'Suggestion' in s\n"
+            "for event in [{'type':'thread.started','thread_id':str(uuid.uuid4())},"
+            "{'type':'item.completed','item':{'type':'agent_message',"
+            "'text':'Suggestion: also add two negatives.\\nVERDICT: CLEAR'}},"
+            "{'type':'turn.completed'}]: print(json.dumps(event))\n"
+        )
+        fake.chmod(0o755)
+        self.env["PATH"] = str(bin_dir) + os.pathsep + self.env["PATH"]
+        self.cli("check", run, code=2)
+        report = self.cli("review", run, "--model", "gpt-fixture")
+        self.assertEqual((report["status"], report["review"]), ("VERIFIED", "CLEAR"))
+
     def test_reviewer_without_a_shell_reads_the_diffs_and_states_the_reduction(self):
         run = self.start(extra=("--require-review",))
         (self.repo / "maths.py").write_text("def add(a,b): return 123\n")
