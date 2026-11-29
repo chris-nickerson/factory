@@ -2,6 +2,7 @@
 
 import contextlib
 import fcntl
+import fnmatch
 import hashlib
 import json
 import os
@@ -176,10 +177,21 @@ def installed_skill_release(link, destination):
     return f"{content}:{modes}"
 
 
-def snapshot(repo, *, plain_directory=False, worktree_only=False):
+def excluded(name, patterns):
+    """Whether a workspace-relative path falls under an ignored file, subtree or glob."""
+    path = os.fsdecode(name)
+    return any(
+        path == p or path.startswith(p.rstrip("/") + "/") or fnmatch.fnmatchcase(path, p)
+        for p in patterns
+    )
+
+
+def snapshot(repo, *, plain_directory=False, worktree_only=False, contents_except=None):
     """Hash Git's source set, index and HEAD, or all files in a plain directory.
 
     A worktree-only fingerprint omits Git metadata and hashes symlinks as links.
+    A contents fingerprint omits HEAD and the index and skips the listed paths,
+    so commits and edits to those paths leave it unchanged.
     """
     repo = Path(repo).resolve()
     digest = hashlib.sha256()
@@ -193,11 +205,12 @@ def snapshot(repo, *, plain_directory=False, worktree_only=False):
         == b"true"
     )
     gitlinks = set()
+    git_state = not worktree_only and contents_except is None
     if is_git:
-        if not worktree_only:
+        if git_state:
             field(git(repo, "rev-parse", "--verify", "HEAD", check=False).stdout.strip())
         index = git(repo, "ls-files", "--stage", "-z").stdout
-        if not worktree_only:
+        if git_state:
             field(index)
         paths = set()
         for entry in index.split(b"\0"):
@@ -221,7 +234,10 @@ def snapshot(repo, *, plain_directory=False, worktree_only=False):
             if p.is_symlink() or not p.is_dir()
         }
 
-    for name in sorted(paths):
+    hashed = paths
+    if contents_except:
+        hashed = {name for name in paths if not excluded(name, contents_except)}
+    for name in sorted(hashed):
         p = repo / os.fsdecode(name)
         if p.parent.resolve() != p.parent:
             if not worktree_only:

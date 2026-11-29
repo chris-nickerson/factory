@@ -62,9 +62,10 @@ def parse_contract(path, repo):
             "argv",
             "cwd",
             "oracle",
+            "ignore",
         }:
             raise ValueError(
-                "Invalid claim fields (use id, expect, argv or oracle, optional cwd)"
+                "Invalid claim fields (use id, expect, argv or oracle, optional cwd and ignore)"
             )
         key = entry.get("id", "")
         if (
@@ -79,6 +80,19 @@ def parse_contract(path, repo):
         cwd = entry.get("cwd", ".")
         checked_cwd(repo, cwd)
         claim = dict(expect=expected, cwd=cwd)
+        if "ignore" in entry:
+            ignore = entry["ignore"]
+            if not isinstance(ignore, list) or not all(
+                isinstance(p, str)
+                and p.strip()
+                and not Path(p).is_absolute()
+                and ".." not in Path(p).parts
+                for p in ignore
+            ):
+                raise ValueError(
+                    f"{key} ignore must list paths or globs relative to the workspace root"
+                )
+            claim["ignore"] = ignore
         if ("argv" in entry) == ("oracle" in entry):
             raise ValueError(f"{key} needs exactly one of argv or oracle")
         if "argv" in entry:
@@ -183,6 +197,7 @@ def check(args):
             entry = dict(
                 id=key,
                 subject=subject,
+                **scoped_subject(repo, claim),
                 argv=argv,
                 cwd=str(cwd),
                 log=log.name,
@@ -208,19 +223,36 @@ def check(args):
         return summary(folder, data, snapshot(repo))
 
 
+def scoped_subject(repo, claim):
+    """A claim that ignores paths depends on file contents alone, apart from those paths."""
+    if "ignore" not in claim:
+        return {}
+    return dict(contents=snapshot(repo, contents_except=claim["ignore"]))
+
+
 def summary(folder, data, subject):
     rows = {}
+    scoped = {}
     for key, claim in data["claims"].items():
         entry = next((e for e in reversed(data["attempts"]) if e["id"] == key), None)
         status = "PENDING"
         if entry:
-            status = entry["status"] if entry["subject"] == subject else "STALE"
+            current = subject
+            recorded = entry["subject"]
+            if "ignore" in claim:
+                ignore = tuple(claim["ignore"])
+                if ignore not in scoped:
+                    scoped[ignore] = scoped_subject(Path(data["repo"]), claim)["contents"]
+                current, recorded = scoped[ignore], entry.get("contents")
+            status = entry["status"] if recorded == current else "STALE"
             log = folder / entry["log"]
             if status in {"PASS", "FAIL"} and (
                 not log.is_file() or file_digest(log) != entry.get("sha256")
             ):
                 status = "BLOCKED"
         rows[key] = dict(expect=claim["expect"], status=status, latest=entry)
+        if "ignore" in claim:
+            rows[key]["ignore"] = claim["ignore"]
     review = data["reviews"][-1] if data["reviews"] else None
     review_status = "PENDING" if data["require_review"] else "OPTIONAL"
     if review:

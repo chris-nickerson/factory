@@ -49,7 +49,8 @@ class FactoryTests(unittest.TestCase):
             text=True,
             capture_output=True,
         )
-        self.assertEqual(p.returncode, code, (p.stdout, p.stderr))
+        if code is not None:
+            self.assertEqual(p.returncode, code, (p.stdout, p.stderr))
         return json.loads(p.stdout or p.stderr)
 
     def start(self, claims=None, extra=()):
@@ -95,6 +96,50 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(
             self.cli("status", run, code=2)["claims"]["sum"]["status"], "STALE"
         )
+
+    def test_ignored_paths_and_commits_leave_a_scoped_claim_fresh(self):
+        (self.repo / "maths.py").write_text("def add(a,b): return a+b\n")
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs/guide.md").write_text("Adding numbers")
+        sum_check = dict(expect="correct addition", oracle="consumer.py")
+        run = self.start(
+            [
+                dict(id="whole", **sum_check),
+                dict(id="contents", ignore=[], **sum_check),
+                dict(id="code", ignore=["docs/", "*.md"], **sum_check),
+            ]
+        )
+
+        def statuses():
+            claims = self.cli("status", run, code=None)["claims"]
+            return {key: row["status"] for key, row in claims.items()}
+
+        self.cli("check", run)
+        self.git("add", ".")
+        self.git("commit", "-qm", "checked work")
+        self.assertEqual(
+            statuses(), dict(whole="STALE", contents="PASS", code="PASS"),
+            "Committing the same files changes only Git metadata",
+        )
+        (self.repo / "docs/guide.md").write_text("Adding numbers, revised")
+        (self.repo / "NOTES.md").write_text("new note")
+        self.assertEqual(statuses(), dict(whole="STALE", contents="STALE", code="PASS"))
+        (self.repo / "helpers.py").write_text("pass")
+        self.assertEqual(
+            statuses(), dict(whole="STALE", contents="STALE", code="STALE"),
+            "A new file outside the ignored paths counts",
+        )
+        rerun = self.cli("check", run, "--remaining")
+        self.assertEqual(rerun["status"], "VERIFIED")
+        self.assertEqual(rerun["claims"]["code"]["ignore"], ["docs/", "*.md"])
+        bad = self.home / "bad.json"
+        for ignore in ("docs/", ["/etc"], ["../outside"], [""]):
+            bad.write_text(json.dumps([dict(id="x", ignore=ignore, **sum_check)]))
+            result = subprocess.run(
+                [str(CLI), "start", "--repo", self.repo, "--task", "t", "--contract", bad],
+                cwd=self.repo, env=self.env, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0, ignore)
 
     def test_remaining_reuses_only_current_intact_passes(self):
         claims = [
