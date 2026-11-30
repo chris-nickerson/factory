@@ -87,6 +87,12 @@ Use the `run` field in later commands. Set `--timeout` on `factory check` to lim
 
 After an interrupted or failed run, use `factory check "$run" --remaining` to retry claims that still need passing evidence. Factory reuses a pass when the workspace fingerprint matches and the saved log is intact. Use the full check when you need a fresh observation, including after changes to an external service.
 
+### Keep slow checks fresh across unrelated edits
+
+By default, any change to the workspace makes every check result stale, including a commit that leaves the files unchanged. If a claim's command reads only file contents, add `ignore` to the claim. Factory then fingerprints the files outside the listed paths and leaves out HEAD and the index. A commit, or an edit to an ignored path, then leaves that result fresh, and `factory check "$run" --remaining` reruns only the claims the change affected. Each entry names a file, a directory such as `Docs/`, or a glob such as `*.md`, whose `*` also matches across directories. Use `"ignore": []` for a check that can read any file but no Git history. A new file outside the ignored paths still makes the result stale.
+
+List only paths the command can't read. A Release build can ignore `Tests/` and `Docs/`. A unit suite that loads fixtures from `Tests/` must not ignore them. Leave `ignore` out of a claim that reads Git history or the index, such as a version stamp from `git describe` or a check of `git diff --cached`. The review always uses the whole workspace fingerprint. `factory status` shows each claim's `ignore` list beside its result.
+
 A run tracks the Git source set, including staged content, tracked working files and unignored new files. In plain folders it hashes the file tree. Put generated outputs in the repository's established ignored directories or outside it. If the subject differs after a check, that attempt is blocked. Receipts persist under `FACTORY_STATE_DIR` or the user's XDG state directory. Use the same state directory for all invocations on one worktree so Factory coordinates them through the same lock. Other applications can still write to it.
 
 For build-only, configuration, documentation or unusual tasks, choose a fitting consumer or artifact check. An independent Python oracle can call any installed runtime. A target can declare repeatable command candidates as argument arrays in the `[checks]` table of `software-factory.toml`. Inspect reads those declarations, and the agent selects an appropriate check for the contract.
