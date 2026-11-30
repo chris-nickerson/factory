@@ -403,8 +403,9 @@ def install_release(
     elif commit is not None:
         configuration["commit"] = commit
     write_json(manifest, configuration)
-    if link_target(runtime) != sys.executable:
-        replace_link(runtime, sys.executable)
+    interpreter = getattr(sys, "_base_executable", None) or sys.executable
+    if link_target(runtime) != interpreter:
+        replace_link(runtime, interpreter)
     replace_link(current, release)
     if publish:
         publish_default_skill(default_skill, current, entry)

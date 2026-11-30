@@ -15,15 +15,22 @@ done
 directory=$(CDPATH='' cd -P -- "${entry%/*}" && pwd -P) || exit 1
 case $directory in
     */lib/software-factory/releases/*/scripts)
-        runtime="$directory/../../../python"
+        runtime="${directory%/releases/*}/python"
         if [ -L "$runtime" ]; then
             interpreter=$(command -p readlink "$runtime") || exit 1
-            if [ -x "$interpreter" ]; then
-                exec "$interpreter" "$0" "$@"
-            fi
-            printf '%s\n' 'Factory Python is unavailable. Rerun install.py with an installed Python 3.11 or later.' >&2
-            exit 1
+        else
+            # Old updaters leave no binding. Resolve shims outside the project.
+            interpreter=$(
+                cd / && python3 -Ic 'import sys
+if sys.version_info >= (3, 11):
+    print(sys.executable)'
+            )
         fi
+        if [ -x "$interpreter" ]; then
+            exec "$interpreter" "$directory/factory" "$@"
+        fi
+        printf '%s\n' 'Factory Python is unavailable. Rerun install.py with an installed Python 3.11 or later.' >&2
+        exit 1
         ;;
 esac
 exec python3 "$0" "$@"

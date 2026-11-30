@@ -35,7 +35,7 @@ factory doctor
 
 The installer puts the CLI in `~/.local/bin` and the skill in `~/.agents/skills/software-factory`. The skill includes a regular `SKILL.md` for hosts that skip directory symlinks. If you use Claude Code, the installer also links the skill into `~/.claude/skills`, or into `skills` under `CLAUDE_CONFIG_DIR` when you set it, because Claude Code reads only its own skills directory. An existing install gains the link on its next `factory update`. The installer leaves a `software-factory` skill it didn't create in place and reports it as skipped. To keep the CLI available in new shells, add `~/.local/bin` to your shell’s `PATH`.
 
-The installed command uses the Python interpreter that ran the installer. If that interpreter is removed, rerun the installer with an installed Python 3.11 or later and the original install prefix.
+The installed command uses the Python installation that ran the installer, including the underlying Python when you install from a virtual environment. If that Python is removed, rerun the installer with an installed Python 3.11 or later and the original install prefix.
 
 ### Try it on a real task
 
@@ -63,7 +63,7 @@ factory update
 
 Factory installs the latest `main` from the repository you installed from. It shows incoming commits when the prior source commit and intervening history are available. Use `--json` for a machine-readable report. To roll back, run `python3 install.py --rollback` from an up-to-date checkout with the original install prefix.
 
-When upgrading from an older Factory that uses your project's Python, run `factory update` twice from a directory with Python 3.11 or later. The first update installs the new code and the second records the interpreter. You can also run `python3 install.py` from the updated Factory checkout using an installed Python 3.11 or later.
+If an older Factory cannot start inside your project, run `factory update` from a directory where `python3` is Python 3.11 or later. You can also run `python3 install.py` from the updated Factory checkout using an installed Python 3.11 or later.
 
 Let the command finish before opening a new agent session. During the switch, the CLI and skill files can come from different releases. If the command stops partway through, rerun it to finish the switch.
 
