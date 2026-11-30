@@ -11,7 +11,7 @@ Read the request, the repository instructions and the affected code. Identify wh
 
 - **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. That can be sufficient evidence for the PR.
 - **Add a specific Factory step** when it answers a question direct checks leave open. Freeze a check when you need the same evidence across revisions. Ask an independent reviewer to trace a subtle interaction. Use a fresh simplification pass when the implementation has more moving parts than the behavior needs. Each can be useful on its own.
-- **Use [full delivery](references/delivery.md)** when the user requests it or the change warrants both independent design consensus and fresh simplification. Agreed behavior can still leave consequential engineering choices. Settle those choices before implementation and simplify the checked change before final review.
+- **Use [full delivery](references/delivery.md)** when the user requests it, when they ask you to carry an independent design through implementation, or when the work warrants both design consensus and fresh simplification. Agreed behavior can still leave consequential engineering choices. Settle those choices before implementation and simplify the checked change before final review.
 
 For consequential work, tell the caller which route you chose and why before editing.
 
