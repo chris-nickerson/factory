@@ -65,6 +65,12 @@ class UpdateTests(unittest.TestCase):
         git(self.caller, "remote", "add", "origin", str(self.home / "nonexistent"))
         (self.caller / "wip").write_text("in progress")
         git(self.caller, "add", "wip")
+        project_bin = self.caller / "bin"
+        project_bin.mkdir()
+        python = project_bin / "python3"
+        python.write_text("#!/bin/sh\nexit 73\n")
+        python.chmod(0o755)
+        self.caller_path = f"{project_bin}{os.pathsep}{os.environ['PATH']}"
 
     def update(self, code=0):
         result = subprocess.run(
@@ -74,6 +80,7 @@ class UpdateTests(unittest.TestCase):
             text=True,
             env={
                 **os.environ,
+                "PATH": self.caller_path,
                 "GIT_DIR": str(self.caller / ".git"),
                 "GIT_WORK_TREE": str(self.caller),
             },
