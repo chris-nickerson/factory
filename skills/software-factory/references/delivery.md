@@ -28,4 +28,6 @@ For full delivery, read back the simplification checkpoints and the final `facto
 
 Monitor required jobs and send progress updates until the requested stopping point. At a PR review round limit, use step 4. If a browser test stops before reaching the changed screen, investigate the failure and continue the other checks and repairs. If completing a required step needs new access or a person's action, say exactly what is blocked after completing the independent work. For a status question during delivery, answer it and continue to the requested endpoint.
 
-For a PR handoff, [check that someone who missed the design discussion can follow the change](pr-descriptions.md#read-a-full-delivery-pr-without-the-chat). Give the outcome, the revision reviewers saw, the observed runtime results and any published revision. State how many rounds finished and what still blocks the requested endpoint so the next session can resume.
+For a full-delivery PR, [check that someone who missed the design discussion can follow the change](pr-descriptions.md#read-a-full-delivery-pr-without-the-chat).
+
+At every handoff, give the outcome, the revision reviewers saw, the observed runtime results and any published revision. State how many rounds finished and what still blocks the requested endpoint so the next session can resume.
