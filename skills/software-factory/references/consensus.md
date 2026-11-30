@@ -1,6 +1,6 @@
 # Design and root-cause consensus
 
-Use this workflow when the user asks two models to agree on a design or diagnosis. Factory reports their agreement, an unresolved disagreement or the capability needed to proceed. The participants work read-only. To implement an accepted design, start a separate change workflow within the user's authorization.
+Use this workflow when the request or chosen delivery route calls for two models to agree on a design or diagnosis. Factory reports their agreement, an unresolved disagreement or the capability needed to proceed. The participants work read-only. To implement an accepted design, start a separate change workflow within the user's authorization.
 
 From the installed skill, run the following commands using its `scripts/factory` executable. Replace `./factory` below with that executable when working outside the Factory repository.
 
