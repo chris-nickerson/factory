@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,12 @@ class UpdateTests(unittest.TestCase):
         git(self.caller, "remote", "add", "origin", str(self.home / "nonexistent"))
         (self.caller / "wip").write_text("in progress")
         git(self.caller, "add", "wip")
+        project_bin = self.caller / "bin"
+        project_bin.mkdir()
+        python = project_bin / "python3"
+        python.write_text("#!/bin/sh\nexit 73\n")
+        python.chmod(0o755)
+        self.caller_path = f"{project_bin}{os.pathsep}{os.environ['PATH']}"
 
     def update(self, code=0):
         result = subprocess.run(
@@ -74,6 +81,7 @@ class UpdateTests(unittest.TestCase):
             text=True,
             env={
                 **os.environ,
+                "PATH": self.caller_path,
                 "GIT_DIR": str(self.caller / ".git"),
                 "GIT_WORK_TREE": str(self.caller),
             },
@@ -103,8 +111,37 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(git(self.source, "branch", "--show-current"), "local-work")
         self.assertEqual(caller_status, git(self.caller, "status", "--porcelain"))
         self.assertEqual((self.caller / "wip").read_text(), "in progress")
+        subprocess.run(
+            [self.skill / "scripts/factory", "--version"],
+            cwd=self.caller,
+            env={**os.environ, "PATH": self.caller_path},
+            capture_output=True,
+            check=True,
+        )
         subprocess.run(self.installer + ["--rollback"], capture_output=True, check=True)
         self.assertEqual(self.skill.resolve(), self.original)
+
+    def test_update_without_a_recorded_interpreter(self):
+        (self.prefix / "lib/software-factory/python").unlink()
+        (self.caller / "bin/python3").write_text(
+            f'#!/bin/sh\n[ "$PWD" = / ] || exit 73\nexec {shlex.quote(sys.executable)} "$@"\n'
+        )
+        self.assertEqual(self.update()["status"], "up_to_date")
+
+    def test_factory_survives_removal_of_the_installers_virtualenv(self):
+        virtualenv = self.caller / ".venv"
+        subprocess.run(
+            [sys.executable, "-m", "venv", "--without-pip", str(virtualenv)],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [str(virtualenv / "bin/python3"), *self.installer[1:]],
+            check=True,
+            capture_output=True,
+        )
+        shutil.rmtree(virtualenv)
+        self.assertEqual(self.update()["status"], "up_to_date")
 
     def test_reports_the_commits_each_update_brings_in(self):
         first = self.update()

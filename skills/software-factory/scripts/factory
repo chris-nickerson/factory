@@ -1,5 +1,40 @@
-#!/usr/bin/env python3
-"""Factory command line."""
+#!/bin/sh
+""":"
+# Older installers run this file directly with Python to check a staged release.
+case $0 in
+    /*) entry=$0 ;;
+    *) entry=./$0 ;;
+esac
+while [ -L "$entry" ]; do
+    target=$(command -p readlink "$entry") || exit 1
+    case $target in
+        /*) entry=$target ;;
+        *) entry=${entry%/*}/$target ;;
+    esac
+done
+directory=$(CDPATH='' cd -P -- "${entry%/*}" && pwd -P) || exit 1
+case $directory in
+    */lib/software-factory/releases/*/scripts)
+        runtime="${directory%/releases/*}/python"
+        if [ -L "$runtime" ]; then
+            interpreter=$(command -p readlink "$runtime") || exit 1
+        else
+            # Old updaters leave no binding. Resolve shims outside the project.
+            interpreter=$(
+                cd / && python3 -Ic 'import sys
+if sys.version_info >= (3, 11):
+    print(sys.executable)'
+            )
+        fi
+        if [ -x "$interpreter" ]; then
+            exec "$interpreter" "$directory/factory" "$@"
+        fi
+        printf '%s\n' 'Factory Python is unavailable. Rerun install.py with an installed Python 3.11 or later.' >&2
+        exit 1
+        ;;
+esac
+exec python3 "$0" "$@"
+":"""
 
 import argparse
 import json

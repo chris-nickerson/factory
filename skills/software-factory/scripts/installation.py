@@ -243,6 +243,7 @@ def install_release(
     root = prefix / "lib/software-factory"
     current = root / "current"
     manifest = root / "installation.json"
+    runtime = root / "python"
     registration = saved.get("skill_entry", {})
     digests = {registration.get("sha256"), registration.get("replacing")}
     destinations = {prefix / "bin/factory": current / "scripts/factory"}
@@ -251,6 +252,8 @@ def install_release(
         not current.is_symlink() or current.resolve().parent != root / "releases"
     ):
         raise ValueError(f"Foreign current release: {current}")
+    if os.path.lexists(runtime) and not runtime.is_symlink():
+        raise ValueError(f"Foreign Python path: {runtime}")
     detached = remove and saved and not os.path.lexists(current) and not os.path.lexists(
         prefix / "bin/factory"
     )
@@ -328,6 +331,7 @@ def install_release(
         if link_target(cli) == str(current / "scripts/factory"):
             cli.unlink()
         current.unlink(missing_ok=True)
+        runtime.unlink(missing_ok=True)
         for previous in retired:
             discard_skill_transition(previous)
         manifest.unlink()
@@ -399,6 +403,9 @@ def install_release(
     elif commit is not None:
         configuration["commit"] = commit
     write_json(manifest, configuration)
+    interpreter = getattr(sys, "_base_executable", None) or sys.executable
+    if link_target(runtime) != interpreter:
+        replace_link(runtime, interpreter)
     replace_link(current, release)
     if publish:
         publish_default_skill(default_skill, current, entry)
