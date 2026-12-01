@@ -22,6 +22,16 @@ Show the person making the choice one caller's path through the proposed design 
 
 For example, a chat user wants to send another message as soon as an answer finishes. A trace showing the stream waiting on unused sandbox startup justifies testing that a text-only follow-up succeeds while startup is stalled. Both background warmup and startup on first use can pass that test. Warmup can shorten the wait at the first sandbox operation, but spends capacity on unused starts and needs an owner for work that outlives a turn. Starting on demand avoids that work and puts startup latency on the first operation. How often users need a sandbox and what that wait costs them would affect the recommendation. An assertion that a text-only turn starts zero sandboxes selects the on-demand policy. Freeze it only if that policy was chosen.
 
+## Keep a feature's rules out of shared components
+
+A feature sometimes needs a guarantee from a component that other features share, such as a storage layer, an HTTP client or a request pipeline. Before you build it, decide where each part lives. A parameter, branch or check named for one feature inside a shared component is the warning sign.
+
+- Give the shared component a general capability named for what it does, not for the feature. Keep the feature's identity, rules, retries and recovery in the feature's code.
+- If callers that never see the feature must also obey the rule, such as readers of the same files, make it one standing rule in the shared component. A value that only the feature passes can't reach those callers.
+- Count what unrelated callers now pay: database queries, locks, network calls. Skip the work when a caller's input can't be affected, and measure before calling the remaining cost a problem.
+
+For example, an import must keep a copied file hidden from readers until its source record commits. Adding `import_job_id` to the file store's `write` puts the import's claim, retry and clean-up inside storage, and readers still need their own check. Instead, the store accepts an optional hold that only the importing writer passes, and one path rule tells every reader and writer which paths can be held. A rename that can't touch such a path makes no lookup.
+
 ## Trace the change beyond the diff
 
 For a design with several writers, identify what each owns. Two independent jobs that record their progress in one file can overwrite each other's updates. Separate progress records may remove the need for coordination. If the jobs consume one shared budget, enforce that limit where the budget is updated and exercise competing writes. For stateful code, list the valid states and transitions before adding flags that callers must keep in sync.
