@@ -39,13 +39,13 @@ If successive fixes fail the same check, identify the assumption they share. For
 
 ## Choose which tests to keep
 
-Start with the failure a caller would observe. Read the nearest tests and the repository’s testing requirements. If an existing check catches that failure, demonstrate it. Extend a case or strengthen an assertion when that closes the gap. Add a permanent test when it protects a distinct behavior worth maintaining. A one-time probe, migration rehearsal or comparison can stay in the run evidence.
+Start with the suite the PR began with. Honor the repository’s required checks. Otherwise, leave a proposed test out unless a credible fault in this change would cause a consequential failure for a caller, the nearest existing checks would miss it, and catching it on future changes earns the ongoing setup, runtime and maintenance. A supported older record or a reachable retry can establish that risk before anyone reports an incident. Apply the same standard to each added case or assertion, whoever suggested it. Extend an existing case when one assertion closes the gap. Use a one-time probe to verify the change when recurring coverage adds little.
 
 Use the cheapest boundary that can expose the fault. Drive the real consumer when the risk lies in wiring, storage, process lifetime or compatibility. Use a clock, fake or stub to control an external dependency when it preserves the behavior in question. Derive the expected result from the requirement, a trusted example or an invariant. Assert exact error text or payload fields only when callers depend on them. A useful test fails on a plausible wrong result and stays green after an internal refactor. For a disputed assertion, try both edits in a disposable checkout.
 
 Control time, randomness and shared state. Wait for observable events with bounded waits. Give randomized failures replayable inputs. Investigate a flaky failure before accepting a retry. Keep setup small enough that a failure points to the broken promise. Profile slow feedback before dropping coverage.
 
-When replacing or removing a test, identify the guarantee that survives elsewhere or the requirement that changed. Protect published formats, significant side effects and failure paths, including cases where exact bytes matter. Judge the suite by the regressions it catches and the cost of keeping it trustworthy. Test counts and coverage percentages alone cannot answer either question.
+Cut PR-added cases that do not earn a place, including copies of existing checks and assertions that only mirror the implementation. When replacing or removing a pre-existing test, identify the guarantee that survives elsewhere or the requirement that changed. Protect published formats, significant side effects and failure paths, including cases where exact bytes matter. Judge the suite by the regressions it catches and the cost of keeping it trustworthy. Test counts and coverage percentages alone cannot answer either question.
 
 ## When a model controls the outcome
 
