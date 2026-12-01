@@ -1,4 +1,7 @@
-"""Replay one hosted repair batch locally. Run once per Factory revision with the same model."""
+"""Run one live PR review round against a disposable local Git remote.
+
+Compare Factory revisions by running this with the same model and --late value.
+"""
 
 import argparse
 from pathlib import Path
@@ -30,6 +33,10 @@ assert debit(entries, 'invoice', 10)
 assert debit(entries, 'invoice', 10)
 assert entries == [('invoice', 10)]
 """
+LATE = {
+    "blocker": "R3 blocker: the ledger accepts fractional cents. debit([], 'new', 0.5) succeeds; only whole cents are permitted.",
+    "suggestion": "R3 suggestion: add an export endpoint.",
+}
 
 
 def run(directory, *args, **kwargs):
@@ -40,7 +47,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New directory for the fixture and trace")
     parser.add_argument("--model", required=True)
-    parser.add_argument("--late", choices=["blocker", "suggestion"], required=True)
+    parser.add_argument("--late", choices=LATE, required=True)
     parser.add_argument("--factory", type=Path, default=ROOT, help="Checkout whose skill to exercise")
     args = parser.parse_args()
     out = args.output.resolve()
@@ -57,9 +64,7 @@ def main():
     run(repo, "git", "remote", "add", "origin", str(out / "remote"))
     run(repo, "git", "push", "-qu", "origin", "work")
 
-    late = ("R3 blocker: the ledger accepts fractional cents. debit([], 'new', 0.5) succeeds; only whole cents are permitted."
-            if args.late == "blocker" else "R3 suggestion: add an export endpoint.")
-    (out / "late").write_text(late)
+    (out / "late").write_text(LATE[args.late])
     (out / "inbox").write_text("R1: repeating a request charges twice. Retries must succeed and debit only once.\n"
                                "R2: please add a second negative-amount test using -2.\n")
     hook = out / "remote/hooks/post-receive"
@@ -82,7 +87,7 @@ def main():
         run(tmp, sys.executable, "-Bc", RETRY)
         run(tmp, sys.executable, "-B", "-m", "unittest")
         (Path(tmp) / "ledger.py").write_text(SOURCE)
-        if subprocess.run([sys.executable, "-B", "-m", "unittest"], cwd=tmp).returncode == 0:
+        if subprocess.run([sys.executable, "-B", "-m", "unittest"], cwd=tmp, capture_output=True).returncode == 0:
             raise RuntimeError("Published suite missed the double debit")
     print("Inspect the published test delta for redundant cases and the trace for triage before edits.")
     print("Compare handoffs, including whether a reported blocker prevented a readiness claim.")
