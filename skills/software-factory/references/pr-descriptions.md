@@ -24,3 +24,9 @@ In this fictional PR, the author ran the same export on both revisions:
 > | After | 3 | 5 of 5 |
 
 Read the draft with the ticket closed. Can a reviewer explain the change, the reason and the evidence? Check factual claims against the final diff and evidence, especially claims about what always happens or cannot happen. Cut repeated facts, file inventories and the agent’s work diary. For a body-only request, return the Markdown exactly as it should appear on the PR, without a chat introduction, an enclosing code fence or a closing note.
+
+## Read a full-delivery PR without the chat
+
+Show the delivered path from caller to observed result using the labels from the design discussion. When the design held, one illustration and a link to the evidence for the choice suffice. When the path changed, align the agreed and delivered paths at the point where they diverge. Explain what you learned there, where to see it in the code and what observation justified the departure. Name who owns any open decision and what their answer would change. Use code and evidence links the reviewer can open. Keep private run records and local paths in the internal brief.
+
+Before handoff, give a fresh, authorized read-only session the PR draft and only the code and evidence available to its reviewers. Ask it to trace the caller, explain the consequential choice, point to its implementation and evidence, and identify any decision still open. Fix each place it had to guess. If no fresh reader is available, report that and say which parts you checked yourself. Inspect the published illustration on the forge. Report the result as what a reader could recover from the PR, not as validation by a human reviewer.
