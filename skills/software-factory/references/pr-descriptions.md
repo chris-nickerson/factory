@@ -1,12 +1,26 @@
 # Write a pull request description
 
-Write for a teammate who knows the product but missed the conversation. What would they need to know to review this change today or understand the decision six months from now?
+Write for a teammate who knows the product but not this code, the ticket or the conversation. They may read it just before a standup. What would they need to explain the change to their team, review it today, or understand the decision six months from now?
 
 Read the request, the final diff against the intended base, the check results and any existing description. Follow the repository’s template and writing conventions. When updating a body, preserve human notes, checklists and sections owned by other tools. If the repo defines an editable block, draft its contents separately. To apply the edit, insert that text between the markers in a fresh copy of the current body. Verify that all bytes outside the block match the original, including trailing newlines.
 
 **Lead with the consequence.** Name who encountered the problem and under what conditions. Say what happens now. Explain the reason for a design choice when the diff alone cannot show it. For internal work, name the developer or system that benefits. Put any required action or breaking change near the top. A small change can fit in one paragraph.
 
-**Use ordinary engineering language.** Follow the [Factory writing guide](documentation.md#write-in-plain-technical-english). Replace “hardens the export path” with the behavior a reader could observe.
+**Open with a summary a newcomer could repeat.** After the line that names the problem, write one short paragraph in plain words. Say what people could do before, what is true now, which cases the change covers and which it leaves out. If a later change finishes the work, say so. A reader who knows the product but not the code should be able to repeat it to their team in their own words. If the repository template keeps the first screen short, keep its shape and put this paragraph straight after the first line.
+
+**Use ordinary engineering language.** Follow the [Factory writing guide](documentation.md#write-in-plain-technical-english). Replace “hardens the export path” with the behavior a reader could observe. Name things by what people see, such as a picker, a run or a shared chat, before you name a function or a flag. Don't use a term you made up during the work. Replace abstract nouns such as “authority”, “admission” or “boundary” with who can do what. If the reader needs a project term, explain it the first time you use it.
+
+**Give a rule a cast.** When the change is about who can do what, tell one short story with named people. Keep the same names through the description. In this fictional PR, the first draft used the author's shorthand:
+
+| Before | After |
+| --- | --- |
+| “Save and run paths now check filter choices against the actor and the exact saved location.” | “When someone adds a filter to a dashboard, the server checks that they can read the data it uses. Priya saves a filter on her Sales chart. Sam can open the dashboard but can't read that data. Sam still sees Priya's chart, filtered, but he can't copy her filter to his own chart.” |
+
+**Say where the PR fits.** When the PR is one of several for the same ticket or plan, list them in a short table: what each one does and whether it is merged, open or not started. Say what this PR leaves to a later one. If the PR is built on another open PR, say which commits to review.
+
+**List every change as a behavior.** Group the change list by what a person notices, such as permissions, runs or chat. Include changes beyond the headline, so a reader can answer “what else does this change?” Write “a trigger run checks the person who started it”, not “keep the submitting actor distinct from the session owner”.
+
+**Say what is still open.** Name known gaps, decisions waiting on someone, and checks that haven't run. Say what would have to happen before a flag goes on or a follow-up can start.
 
 **Show how you know.** Give the most relevant observation and link to the evidence when available. Describe the result in product terms (“the exporter wrote five rows”). A test can pass, fail or check that result. Attribute supplied results to the test run. Say “I ran” only for checks you personally performed. Group checks that support the same claim. Say which material cases remain untested.
 
@@ -23,7 +37,7 @@ In this fictional PR, the author ran the same export on both revisions:
 > | Before | 1 | 2 of 5 |
 > | After | 3 | 5 of 5 |
 
-Read the draft with the ticket closed. Can a reviewer explain the change, the reason and the evidence? Check factual claims against the final diff and evidence, especially claims about what always happens or cannot happen. Cut repeated facts, file inventories and the agent’s work diary. For a body-only request, return the Markdown exactly as it should appear on the PR, without a chat introduction, an enclosing code fence or a closing note.
+Read the draft with the ticket closed. Can a reviewer explain the change, the reason and the evidence? When a fresh read-only session is available, give it only the summary paragraph and ask it to explain the change to someone new. Rewrite any part it gets wrong or repeats in your terms instead of its own. Check factual claims against the final diff and evidence, especially claims about what always happens or cannot happen. Cut repeated facts, file inventories and the agent’s work diary. For a body-only request, return the Markdown exactly as it should appear on the PR, without a chat introduction, an enclosing code fence or a closing note.
 
 ## Read a full-delivery PR without the chat
 
