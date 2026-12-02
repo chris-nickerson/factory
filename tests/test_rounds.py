@@ -239,7 +239,7 @@ class RoundsTests(unittest.TestCase):
         original = rounds.save
 
         def interrupt(path, state):
-            if state["rounds"] and state["rounds"][-1]["phase"] == "publish":
+            if path.name == "state.json" and state["rounds"] and state["rounds"][-1]["phase"] == "publish":
                 raise rounds.Pending("interrupted before receipt")
             return original(path, state)
 
@@ -706,7 +706,7 @@ class RoundsTests(unittest.TestCase):
         original = rounds.save
 
         def crash(path, state):
-            if state["rounds"] and state["rounds"][-1]["phase"] == "publish":
+            if path.name == "state.json" and state["rounds"] and state["rounds"][-1]["phase"] == "publish":
                 raise rounds.Pending("interrupted before recording commit")
             return original(path, state)
 

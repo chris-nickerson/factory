@@ -1,6 +1,6 @@
 # Write and maintain documentation
 
-Write for a capable reader who missed the conversation. Lead with what the reader can do or what result they should expect. This guide applies to documentation, agent instructions, pull requests, walkthroughs, CLI text and code comments.
+Write for a capable reader who missed the conversation. Lead with what the reader can do or what result they should expect. This guide applies to documentation, agent instructions, pull requests, walkthroughs, chat updates, CLI text and code comments.
 
 ## Write in plain technical English
 

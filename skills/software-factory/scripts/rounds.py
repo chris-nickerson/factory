@@ -25,6 +25,7 @@ from checkpoints import (
     rev,
 )
 from harness import model_identity, run_turn
+import delivery
 import roles
 from supervision import captured_check, turn_stopped
 from workspace import (
@@ -650,8 +651,16 @@ def handle(args):
                 qualify_legacy_checkouts(run)
                 apply_resume_options(run, folder, args, repo)
             else:
+                delivery.check_repo(args.delivery, repo)
                 folder, run = create_run(args, repo)
-            execute(run, folder, args.recover, args.accept_checkpoint)
+            delivery.link(args.delivery, "simplify", folder)
+            blocker = folder / "blocker.json"
+            blocker.unlink(missing_ok=True)
+            try:
+                execute(run, folder, args.recover, args.accept_checkpoint)
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+                save(blocker, {"reason": str(exc)})
+                raise
             print(json.dumps(report(run, folder)))
             return 0
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
@@ -681,6 +690,7 @@ def register(subparsers):
     p.add_argument(
         "--commit-subject", help="checkpoint subject required by the target repository"
     )
+    p.add_argument("--delivery", help="Link the simplification run to this delivery")
     p.add_argument("--repo", help="target worktree (default current directory)")
     p.add_argument("--base", help="starting branch base or SHA")
     p.add_argument("--task", help="frozen requirements and relevant facts")

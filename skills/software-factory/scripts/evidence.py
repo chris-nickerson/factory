@@ -10,6 +10,7 @@ import time
 import uuid
 
 from harness import ADAPTERS, run_turn
+import delivery
 import roles
 from rounds import last_writer
 from supervision import captured_check as run_command
@@ -116,6 +117,7 @@ def parse_contract(path, repo):
 def start(args):
     repo = repo_root(args.repo)
     check_state_location(repo)
+    delivery.check_repo(args.delivery, repo)
     claims = parse_contract(args.contract.resolve(), repo)
     paths = []
     for value in args.path:
@@ -162,6 +164,7 @@ def start(args):
             reviews=[],
         )
         write_json(folder / "state.json", data)
+    delivery.link(args.delivery, "checks", folder)
     return dict(
         run=run,
         repo=str(repo),
@@ -427,7 +430,15 @@ def review(args):
             if model:
                 raise ValueError("Give the reviewer's model once, in --reviewer.")
             spec = f"{harness or ''}:{args.model}"
-        receipt = dict(subject=subject, base=base, paths=paths, status="PENDING")
+        output = folder / f"review-{uuid.uuid4().hex}"
+        receipt = dict(
+            subject=subject,
+            base=base,
+            paths=paths,
+            status="PENDING",
+            started=time.time(),
+            call=output.name,
+        )
         data["reviews"].append(receipt)
         write_json(folder / "state.json", data)
         try:
@@ -493,7 +504,6 @@ def review(args):
             + json.dumps({k: c["expect"] for k, c in data["claims"].items()})
             + f"\nBase to index:\n{staged}\nIndex to working tree:\n{unstaged}\nUntracked:\n{new}"
         )
-        output = folder / f"review-{uuid.uuid4().hex}"
         try:
             result = run_turn(
                 binding["harness"],
@@ -521,6 +531,7 @@ def review(args):
             )
         except RuntimeError as exc:
             receipt.update(status="BLOCKED", reason=str(exc))
+        receipt["finished"] = time.time()
         write_json(folder / "state.json", data)
         return summary(folder, data, snapshot(repo))
 
@@ -542,6 +553,7 @@ def register(sub):
     parser = sub.add_parser("start", help="Freeze a local verification contract")
     parser.add_argument("--repo", default=".")
     parser.add_argument("--task", required=True)
+    parser.add_argument("--delivery", help="Link checks and review to this delivery")
     parser.add_argument("--contract", type=Path, required=True)
     parser.add_argument("--require-review", action="store_true")
     parser.add_argument("--base", help="Git ref for the full change under review")
