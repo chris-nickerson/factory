@@ -117,6 +117,7 @@ def parse_contract(path, repo):
 def start(args):
     repo = repo_root(args.repo)
     check_state_location(repo)
+    delivery.check_repo(args.delivery, repo)
     claims = parse_contract(args.contract.resolve(), repo)
     paths = []
     for value in args.path:

@@ -100,7 +100,7 @@ def consensus(folder, data):
             context="" if turn["accept"] else "Position",
         )
     # A peer can accept a proposal one turn before the run reaches agreement.
-    view = dialogue._view(folder)
+    view = dialogue._view(folder, turns=turns)
     if view["status"] == "confirmed":
         yield row(
             folder / view["proposal"],
@@ -173,7 +173,8 @@ def evidence(folder, data):
             detail,
             at=item.get("finished", item.get("started")),
             attention="Inspect the review"
-            if index == len(data["reviews"]) and item["status"] in {"FINDINGS", "BLOCKED"}
+            if index == len(data["reviews"])
+            and item["status"] in {"FINDINGS", "BLOCKED"}
             else "",
         )
 
@@ -197,6 +198,20 @@ def simplification(folder, data):
                     work,
                     f"{check['outcome']} · {' '.join(check['argv'])}",
                 )
+        if item["phase"] == "checks" and data["status"] == "active":
+            recorded = {
+                check["log"]
+                for attempt in item.get("check_history", [])
+                for check in attempt["checks"]
+            }
+            for receipt in folder.glob(f"r{item['number']}-*-check-*.log.process.json"):
+                if receipt.name.removesuffix(".process.json") not in recorded:
+                    worker = read(receipt)
+                    yield row(
+                        receipt,
+                        work,
+                        f"Last recorded {worker['status']} · {' '.join(worker['argv'])}",
+                    )
         if "output" in item:
             yield row(
                 path, work, f"Checkpoint {item['output']}", at=item.get("finished")
@@ -208,7 +223,7 @@ def simplification(folder, data):
         f"{data['status']} · {phase} · {', '.join(data['allow'])}",
     )
     stop = folder / "blocker.json"
-    if stop.exists():
+    if data["status"] == "active" and stop.exists():
         yield row(
             stop,
             "Simplification stopped",
@@ -228,6 +243,11 @@ def folder_for(name):
     if not re.fullmatch("[a-f0-9]{32}", name):
         raise ValueError("Expected a delivery ID")
     return state_root() / "deliveries" / name
+
+
+def check_repo(name, repo):
+    if name and read(folder_for(name) / "delivery.json")["repo"] != str(repo):
+        raise ValueError("Run belongs to another worktree")
 
 
 def mutate(name, change):
@@ -424,7 +444,9 @@ def register(sub):
     attach.add_argument("kind", choices=SOURCES)
     attach.add_argument("run")
     attach.set_defaults(func=link_run)
-    view = actions.add_parser("status", help="List deliveries or show recorded progress")
+    view = actions.add_parser(
+        "status", help="List deliveries or show recorded progress"
+    )
     view.add_argument("id", nargs="?")
     window = view.add_mutually_exclusive_group()
     window.add_argument(

@@ -651,6 +651,7 @@ def handle(args):
                 qualify_legacy_checkouts(run)
                 apply_resume_options(run, folder, args, repo)
             else:
+                delivery.check_repo(args.delivery, repo)
                 folder, run = create_run(args, repo)
             delivery.link(args.delivery, "simplify", folder)
             blocker = folder / "blocker.json"

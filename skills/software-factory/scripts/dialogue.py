@@ -170,9 +170,10 @@ def _next_accept(turns):
     return last["id"] if last["status"] == "RESOLUTION_PROPOSED" else None
 
 
-def _view(directory, message=None):
+def _view(directory, message=None, *, turns=None):
     meta = _load(directory / "run.json")
-    turns = _turns(directory)
+    if turns is None:
+        turns = _turns(directory)
     result = {
         "run": directory.name,
         "mode": meta["mode"],
@@ -431,6 +432,7 @@ def handle(args):
         repo = repo_root(args.repo)
         if not args.task.strip() or not repo.is_dir():
             raise DialogueError("Supply a nonempty task and repository directory.")
+        delivery.check_repo(args.delivery, repo)
         directory = _run_dir(uuid.uuid4().hex)
         if directory.is_relative_to(repo):
             raise DialogueError(
