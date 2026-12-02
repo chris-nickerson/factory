@@ -2,14 +2,11 @@
 
 Write for a capable reader who missed the conversation. Lead with what the reader can do or what result they should expect. This guide applies to documentation, agent instructions, pull requests, walkthroughs, CLI text and code comments.
 
-## Write in plain technical English
+## Write in Factory's voice
 
-Write like you’re explaining the work to a teammate. In the README, use first person when you say why Factory exists or what you want it to become. In a procedure, speak to the person doing the work. Give a real request, command or result when it helps the reader see what you mean.
+<a id="write-in-plain-technical-english"></a>
 
-- Name the actor, action and object. Put a condition before an action when the reader must check it first.
-- Use one main thought per sentence. Keep a condition or reason with the action when the reader needs both to make a decision.
-- Use the same term for the same thing. Explain Factory terms on first use. Match names the reader sees in code, commands and output.
-- Use headings that answer a reader's question. Give each numbered step one action. Put prerequisites, commands and expected results where the reader needs them.
+Write everything in [Factory's voice](voice.md). In the README, use the first person when you say why Factory exists or what you want it to become. In a procedure, speak to the person doing the work. Use the same term for the same thing, match the names the reader sees in code, commands and output, and use headings that answer a reader's question.
 
 | Reader's task | What to write |
 | --- | --- |
@@ -24,15 +21,7 @@ For pull request descriptions, start from the [PR writing guide](pr-descriptions
 
 ## Explain how something works
 
-Start with the smallest situation in which the reader needs the idea. Give them something they can picture or follow, such as one retry, one message or one row. Show where the simple approach runs out. Introduce the new mechanism and its name when they answer a question the reader already has.
-
-Carry the same example through the mechanism. Follow the order in which things happen and show what each step changes. When a failure or a trade-off matters, change one condition in the example and follow it again. Say what the caller sees, which assumption the result depends on, and what a different design would cost. A timeline, table or diagram earns its place when it helps the reader check that reasoning.
-
-> The exporter writes page two, then saves the number of the next page. If it stops after both steps, the retry can start at page three. Now suppose it stops between the two steps. The last saved number still points to page two, so the retry can write that page again. If duplicates matter, the reader needs to know what makes writing page two twice safe.
-
-Use this approach for explanations and walkthroughs. Keep direct instructions and reference entries as short as the reader's task allows. In a walkthrough, ask the reader to predict one outcome from the mechanism you just explained, then show the result and its cause.
-
-Charles Petzold builds an abstraction from cases the reader can already reason about. Martin Kleppmann starts with a simple case, states the assumptions, and changes a condition to expose the trade-off. [Petzold's sample chapter from Code](https://ptgmedia.pearsoncmg.com/images/9780137909100/samplepages/9780137909100_Sample.pdf) · [Kleppmann's chapter on replication](https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/ch05.html)
+Start with the smallest situation in which the reader needs the idea, such as one retry, one message or one row, and show where the simple approach runs out before you introduce the mechanism that fixes it. Carry that one example through, and when a failure or a trade-off matters, change one condition and follow the example again. [Factory's voice](voice.md) describes how to write it. In a walkthrough, ask the reader to predict one outcome from the mechanism you just explained, then show the result and its cause.
 
 ## Factory terms
 
@@ -63,11 +52,22 @@ Keep one source for each fact. If the code or `--help` already gives a default o
 
 ## Review comments in the diff
 
-Read each changed comment, docstring and suppression beside the code it describes. Preserve license notices and public contracts, including inputs, outputs, errors and side effects. Keep a concise explanation where a reader could reasonably make the wrong change without knowing why the code is shaped that way. Remove narration, abandoned code and change history. If a comment says two values must always agree, consider deriving one from the other or enforcing the invariant at the write boundary.
+Read each changed comment, docstring and suppression beside the code it describes, along with the comments next to the changed lines. A comment has to earn its place. Keep only these:
+
+- License and legal notices.
+- Documentation of a public contract, including inputs, outputs, errors and side effects.
+- An explanation of behavior forced by something the project can't change, such as a dependency, platform, vendor or protocol, or a promise to records and installs that earlier releases already wrote.
+- A link to an issue or specification that explains a constraint the code can't express.
+
+Delete the rest: narration of what the next line does, change history, banners and commented-out code. If you can't tell whether a comment qualifies, read the code it describes, and follow a workaround to its cause as described below. If the doubt survives both, delete the comment.
+
+When a comment explains a surprise in code the project owns, the surprise is the problem. Make the code say it with a clearer name, an extracted function, a type or an enforced check, then delete the comment. If a comment says two values must always agree, derive one from the other or enforce the invariant at the write boundary. When the reshaping falls outside the task's scope, keep the shortest explanation a maintainer needs to avoid the wrong change, and report the symbol as a follow-up.
+
+Words such as "important", "do not remove" and "too risky" are claims to check, not reasons to keep a comment. Verify a justification against today's code or remove it. Don't trim a justification you couldn't verify into a shorter one.
 
 When a comment describes a workaround, follow it to the cause. For a dependency or platform constraint, verify the affected version and behavior using the pinned source, an upstream issue or a reproduction. Keep the reason near the affected call. If Factory or the target project owns the cause, fix it within the task's scope. For a cause outside scope, retain any explanation still needed for safe maintenance and report what remains.
 
-For a lint or type-check suppression, identify the exact diagnostic and run the checker with the suppression removed. Fix a genuine defect. When the checker rejects a valid case, keep the narrowest justified exception.
+For a lint or type-check suppression, identify the exact diagnostic and run the checker with the suppression removed. Fix a genuine defect. If the rule protects correctness or safety, change the code rather than keep the suppression. When the checker rejects a valid case, keep the narrowest justified exception.
 
 ## Change documentation with the code
 

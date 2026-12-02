@@ -203,7 +203,7 @@ def captured_check(argv, cwd, artifact, timeout):
 
 
 def _capture_worker(job_fd):
-    """Perform a checkpoint command using anonymous descriptors for all private data."""
+    """Run a captured command using anonymous descriptors for all private data."""
     with os.fdopen(job_fd, "r+b") as control:
         job = json.load(control)
 
@@ -268,7 +268,7 @@ def captured_process(argv, *, cwd, input=None, env=None, timeout):
         result = json.load(job)
         if "returncode" not in result:
             raise ProcessError(
-                result.get("error", "Checkpoint command ended without its result")
+                result.get("error", "Supervised command ended without its result")
             )
         out.seek(0)
         err.seek(0)

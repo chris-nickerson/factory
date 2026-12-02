@@ -522,71 +522,73 @@ def review(args):
 
 
 def register(sub):
-    feedback = sub.add_parser(
-        "outcome", help="Read or attach a later observation to a local evidence run"
-    )
-    feedback.add_argument("run")
-    feedback.add_argument("--note", help="Observed behavior, correction, or result")
-    feedback.add_argument(
-        "--subject", help="Checked subject fingerprint printed by Factory"
-    )
-    feedback.add_argument(
-        "--evidence", help="Optional local artifact or ticket reference, stored as text"
-    )
-    feedback.set_defaults(action=outcome)
-
     parser = sub.add_parser("start", help="Freeze a local verification contract")
-    parser.add_argument("--repo", default=".")
-    parser.add_argument("--task", required=True)
-    parser.add_argument("--contract", type=Path, required=True)
-    parser.add_argument("--require-review", action="store_true")
-    parser.add_argument("--base", help="Git ref for the full change under review")
+    parser.add_argument("--repo", default=".", help="target checkout (default current directory)")
+    parser.add_argument("--task", required=True, help="the brief: requirements and relevant facts")
+    parser.add_argument(
+        "--contract", type=Path, required=True, help="path to the JSON file of claims to freeze"
+    )
+    parser.add_argument(
+        "--require-review", action="store_true", help="make an independent review part of the gate"
+    )
+    parser.add_argument("--base", help="the Git ref for the full change under review")
     parser.add_argument(
         "--path",
         action="append",
         default=[],
-        help="Limit review to this task-owned file or subtree; repeat for multiple paths",
+        help="limit review to this task-owned file or subtree; repeat for multiple paths",
     )
     parser.set_defaults(action=start)
-    for name, handler, help_text in (
-        ("check", check, "Execute frozen claims and capture results"),
-        (
-            "status",
-            status,
-            "Recompute candidate identity and inspect the evidence gate",
-        ),
-        (
-            "review",
-            review,
-            "Run an independent read-only review of the frozen scope",
-        ),
-    ):
-        parser = sub.add_parser(name, help=help_text)
-        parser.add_argument("run")
-        if name == "check":
-            selection = parser.add_mutually_exclusive_group()
-            selection.add_argument("--claim", action="append")
-            selection.add_argument(
-                "--remaining",
-                action="store_true",
-                help="Run only claims without a valid pass for the current workspace",
-            )
-            parser.add_argument(
-                "--timeout",
-                type=int,
-                default=180,
-                help="seconds per verification command",
-            )
-        if name == "review":
-            parser.add_argument("--timeout", type=int, help=argparse.SUPPRESS)
-            roles.add_tier_option(parser)
-            parser.add_argument(
-                "--reviewer",
-                metavar="SPEC",
-                help="HARNESS[:MODEL] or :MODEL for this review, such as claude or :standard",
-            )
-            parser.add_argument(
-                "--model",
-                help="reviewer model; without --reviewer, a Codex model as before",
-            )
-        parser.set_defaults(action=handler)
+
+    parser = _run_parser(sub, "check", check, "Execute frozen claims and capture results")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--claim", action="append", help="run only this claim ID; repeat for more"
+    )
+    selection.add_argument(
+        "--remaining",
+        action="store_true",
+        help="run only claims without a valid pass for the current workspace",
+    )
+    parser.add_argument(
+        "--timeout", type=int, default=180, help="seconds per verification command"
+    )
+    _run_parser(
+        sub, "status", status, "Recompute the workspace subject and inspect the evidence gate"
+    )
+
+
+def register_review(sub):
+    parser = _run_parser(
+        sub, "review", review, "Run an independent read-only review of the frozen scope"
+    )
+    parser.add_argument("--timeout", type=int, help=argparse.SUPPRESS)
+    roles.add_tier_option(parser)
+    parser.add_argument(
+        "--reviewer",
+        metavar="SPEC",
+        help="the harness and model for this review, as HARNESS[:MODEL] or :MODEL, such as claude or :standard",
+    )
+    parser.add_argument("--model", help="reviewer model; without --reviewer, a Codex model")
+
+
+def _run_parser(sub, name, handler, help_text):
+    parser = sub.add_parser(name, help=help_text)
+    parser.add_argument("run", help="run ID returned by factory start")
+    parser.set_defaults(action=handler)
+    return parser
+
+
+def register_outcome(sub):
+    feedback = sub.add_parser(
+        "outcome", help="Read or attach a later observation to a local evidence run"
+    )
+    feedback.add_argument("run", help="run ID returned by factory start")
+    feedback.add_argument("--note", help="observed behavior, correction, or result")
+    feedback.add_argument(
+        "--subject", help="checked subject fingerprint printed by Factory"
+    )
+    feedback.add_argument(
+        "--evidence", help="local artifact or ticket reference, stored as text"
+    )
+    feedback.set_defaults(action=outcome)

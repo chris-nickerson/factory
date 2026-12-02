@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$title · Factory</title>
+<title>$tab_title · Factory</title>
 <style>
   :root {
     color-scheme: light;
@@ -98,6 +98,10 @@
   .map-body li span { margin-left: .26rem; color: var(--muted); font-size: .76rem; white-space: nowrap; }
   article { margin-top: .8rem; border: 1px solid var(--line); border-radius: .48rem; background: var(--panel); padding: 1rem 1.15rem; }
   article > p { max-width: 72ch; }
+  article > p + p, article > pre + p, article > p + pre { margin-top: .7rem; }
+  article > pre { max-width: 72ch; }
+  :is(h1, h3, p, li, dd) code { font: .88em/1 var(--mono); padding: .12em .32em; border-radius: .25rem; background: var(--code-bg, #e8eef9); color: var(--ink); }
+  .summary code, header p code { background: rgb(255 255 255 / .14); color: inherit; }
   article:target, .file:target, .file:has(.file-body:target) { outline: 2px solid var(--accent); outline-offset: 3px; }
   .excerpt { margin: .8rem 0 .28rem; border: 1px solid var(--line); border-radius: .33rem; background: var(--wash); }
   .excerpt > summary { padding: .5rem .65rem; font-size: .88rem; }
@@ -164,10 +168,10 @@
       <div>
         <h1>$title</h1>
         <p class="summary">$summary</p>
-        <div class="actions"><a class="primary" href="#example">Start with the example</a><a href="#change-map-content">Browse changes</a></div>
+        <div class="actions"><a class="primary" href="#example">Start with the example</a><a href="#change-map-content">Browse the change map</a></div>
       </div>
-      <div class="snapshot">
-      <dl aria-label="Captured diff">
+      <div class="snapshot" role="group" aria-label="Captured diff">
+      <dl>
         <div><dt>Changed files</dt><dd>$file_count</dd></div>
         <div><dt>Text lines</dt><dd aria-label="$added lines added, $removed lines removed"><span class="gain">+$added</span> <span class="loss">−$removed</span></dd></div>
         <div><dt>Diff entries linked by the guide</dt><dd>$covered of $total</dd></div>
@@ -206,18 +210,18 @@
         </div>
       </details>
     </section>
-    <section id="walkthrough">
+    <section id="walkthrough" tabindex="-1">
       <h2>Walkthrough</h2>
       $steps
     </section>
-    <section id="prediction">
+    <section id="prediction" tabindex="-1">
       <h2>Make a prediction</h2>
       <div class="prediction">
         <p>$question</p>
         <details><summary>Reveal the answer</summary><p>$answer</p>$answer_links</details>
       </div>
     </section>
-    <section id="diff">
+    <section id="diff" tabindex="-1">
       <h2>Full captured diff</h2>
       <p class="diff-count">Open a file to inspect its diff.</p>
       $extra
@@ -227,7 +231,7 @@
 </div>
 <footer><div class="wrap">
   <p>Compared revisions <code>$revision</code></p>
-  <p>Capture <code>$capture_id</code> · $omitted untracked files excluded</p>
+  <p>Capture <code>$capture_id</code> · Untracked files excluded: $omitted</p>
   <p>The agent wrote the explanation. Factory checked the source links against the captured diff.</p>
   <p><a href="#top">Back to top</a></p>
 </div></footer>

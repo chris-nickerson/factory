@@ -154,7 +154,7 @@ def checkout_relative(path, repo):
 def walkthrough_state(repo):
     state = state_root()
     if checkout_relative(state, repo) is not None:
-        raise ValueError("Factory walkthrough storage must be outside the source checkout.")
+        raise ValueError("FACTORY_STATE_DIR must be outside the source checkout")
     return state
 
 
@@ -239,6 +239,23 @@ def field(obj, name):
 
 def html(value):
     return escape(value.encode("utf-8", "backslashreplace").decode())
+
+
+def inline(value):
+    """Escape guide text and show each `name` in backticks as code."""
+    return re.sub(r"`([^`\n]+)`", r"<code>\1</code>", html(value))
+
+
+def blocks(value):
+    """Turn a step's text into paragraphs, with ``` fences kept as code blocks."""
+    parts = re.split(r"^```[^\n]*\n(.*?)^```[ \t]*$", value, flags=re.M | re.S)
+    out = []
+    for index, part in enumerate(parts):
+        if index % 2:
+            out.append(f"<pre><code>{html(part.rstrip(chr(10)))}</code></pre>")
+            continue
+        out.extend(f"<p>{inline(text.strip())}</p>" for text in re.split(r"\n\s*\n", part) if text.strip())
+    return "".join(out)
 
 
 def file_label(file):
@@ -398,13 +415,13 @@ def document(capture, guide):
     step_links = []
     for number, step in enumerate(steps, 1):
         section = f"step-{number}"
-        title, explanation = html(field(step, "title")), html(field(step, "explanation"))
+        title, explanation = inline(field(step, "title")), blocks(field(step, "explanation"))
         links = source_links(step, available, covered, section, preview=True)
-        sections.append(f'<article id="{section}"><h3>{title}</h3><p>{explanation}</p>{links}</article>')
+        sections.append(f'<article id="{section}"><h3>{title}</h3>{explanation}{links}</article>')
         step_links.append(f'<li><a href="#{section}">{title}</a></li>')
     example = guide.get("example")
     prediction = guide.get("prediction")
-    question, answer = html(field(prediction, "question")), html(field(prediction, "answer"))
+    question, answer = inline(field(prediction, "question")), inline(field(prediction, "answer"))
     answer_links = source_links(prediction, available, covered, "prediction")
     files = [(f"file-{number}", file) for number, file in enumerate(capture["files"], 1)]
     added, removed, file_groups = change_map(files, covered)
@@ -430,9 +447,10 @@ def document(capture, guide):
         scope += " · Selected paths: " + ", ".join(capture["paths"])
     template = Template(Path(__file__).with_name("walkthrough.html").read_text(encoding="utf-8"))
     return template.substitute(
-        title=html(field(guide, "title")), summary=html(field(guide, "summary")),
-        scenario=html(field(example, "scenario")), before=html(field(example, "before")),
-        after=html(field(example, "after")), basis=html(field(example, "basis")),
+        title=inline(field(guide, "title")), tab_title=html(re.sub(r"`([^`\n]+)`", r"\1", field(guide, "title"))),
+        summary=inline(field(guide, "summary")),
+        scenario=inline(field(example, "scenario")), before=inline(field(example, "before")),
+        after=inline(field(example, "after")), basis=inline(field(example, "basis")),
         steps="".join(sections), question=question, answer=answer, answer_links=answer_links,
         file_count=len(files), total=len(available), covered=len(covered),
         added=added, removed=removed, file_groups=file_groups, step_links="".join(step_links),
@@ -481,15 +499,18 @@ def register(subparsers):
     parser = subparsers.add_parser("walkthrough", help="Capture a Git diff and render an offline HTML explanation")
     actions = parser.add_subparsers(dest="walkthrough_action", required=True)
     source = actions.add_parser("capture", help="Freeze a comparison and assign IDs to its changes")
-    source.add_argument("--repo", default=".")
-    source.add_argument("--base", help="Base ref (HEAD by default)")
-    source.add_argument("--head", help="Compare the merge base to this commit instead of reading the working tree")
-    source.add_argument("--path", action="append", default=[], help="Literal repository-relative path to include")
-    source.add_argument("--include-untracked", action="append", default=[], metavar="PATH")
+    source.add_argument("--repo", default=".", help="target checkout (default current directory)")
+    source.add_argument("--base", help="base ref (default HEAD)")
+    source.add_argument("--head", help="compare the merge base to this commit instead of reading the working tree")
+    source.add_argument("--path", action="append", default=[], help="literal repository-relative path to include; repeat for more")
+    source.add_argument(
+        "--include-untracked", action="append", default=[], metavar="PATH",
+        help="untracked file to include; repeat for more",
+    )
     source.set_defaults(action=capture)
 
     page = actions.add_parser("render", help="Check guide references and write a standalone HTML file")
-    page.add_argument("--capture", required=True, help="Captured comparison JSON")
-    page.add_argument("--guide", required=True, help="Guide JSON bound to the capture")
-    page.add_argument("--output", help="Export to a new file outside the checkout or in an ignored path")
+    page.add_argument("--capture", required=True, help="captured comparison JSON")
+    page.add_argument("--guide", required=True, help="guide JSON bound to the capture")
+    page.add_argument("--output", help="export to a new file outside the checkout or in an ignored path")
     page.set_defaults(action=render)
