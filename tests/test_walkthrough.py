@@ -176,3 +176,17 @@ class WalkthroughTests(unittest.TestCase):
         self.assertIn("page = 1", source)
         self.assertIn("page = 2", source)
         self.assertNotIn("page = 3", source)
+
+    def test_worktree_capture_does_not_execute_configured_content_filters(self):
+        (self.repo / ".gitattributes").write_text("*.py filter=walkthrough\n")
+        self.git("add", ".gitattributes")
+        self.git("commit", "-qm", "Declare a content filter")
+        self.git("config", "filter.walkthrough.clean", "tee .git/filter-ran")
+        self.git("config", "filter.walkthrough.required", "true")
+        (self.repo / "edit.py").write_text("page = 2\n")
+        (self.repo / "new.py").write_text("page = 3\n")
+        captured = self.capture("--include-untracked", "new.py")
+        source = Path(self.render(captured, self.plan(captured))["html"]).read_text()
+        self.assertIn("page = 2", source)
+        self.assertIn("page = 3", source)
+        self.assertFalse((self.repo / ".git/filter-ran").exists())

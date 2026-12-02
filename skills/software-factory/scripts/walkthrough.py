@@ -1,5 +1,3 @@
-"""Capture a Git comparison and render a portable explanation of it."""
-
 import hashlib
 from html import escape
 from itertools import count, islice
@@ -45,8 +43,8 @@ def hunks(patch):
     return [dict(header="" if i else patch[:starts[0]], patch=part) for i, part in enumerate(parts)]
 
 
-def diff_files(repo, refs, paths):
-    raw = read_git(repo, "diff", "--raw", "-z", "--patch", *DIFF_FLAGS, *refs, "--", *paths).stdout
+def diff_files(repo, refs, paths, *, overrides=()):
+    raw = read_git(repo, *overrides, "diff", "--raw", "-z", "--patch", *DIFF_FLAGS, *refs, "--", *paths).stdout
     if len(raw) > MAX_CAPTURE_BYTES:
         raise ValueError("The diff is too large for one walkthrough. Narrow it with --path.")
     if not raw:
@@ -72,7 +70,7 @@ def diff_files(repo, refs, paths):
     return files
 
 
-def untracked_files(repo, paths, selected):
+def untracked_files(repo, paths, selected, overrides):
     candidates = read_git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths).stdout
     omitted = [os.fsdecode(path) for path in candidates.split(b"\0") if path]
     unknown = set(selected) - set(omitted)
@@ -84,7 +82,7 @@ def untracked_files(repo, paths, selected):
         mode = source.lstat().st_mode
         if source.parent.resolve() != source.parent or not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
             raise ValueError(f"Cannot capture untracked path {name!r} as a regular file or link.")
-        result = read_git(repo, "diff", "--no-index", *DIFF_FLAGS, "--", "/dev/null", "./" + name, check=False)
+        result = read_git(repo, *overrides, "diff", "--no-index", *DIFF_FLAGS, "--", "/dev/null", "./" + name, check=False)
         if result.returncode != 1 or not result.stdout.startswith(b"diff --git "):
             raise ValueError(f"Git could not capture untracked file {name!r}.")
         files.append(dict(path=name, old_path=name, status="A", hunks=hunks(os.fsdecode(result.stdout))))
@@ -92,9 +90,25 @@ def untracked_files(repo, paths, selected):
     return files, omitted
 
 
+def disabled_filters(repo):
+    result = read_git(
+        repo, "config", "--null", "--name-only", "--get-regexp",
+        r"^filter\..*\.(clean|process|required)$", check=False,
+    )
+    if result.returncode not in (0, 1):
+        raise ValueError("Git could not list configured content filters.")
+    flags = []
+    for entry in sorted(set(result.stdout.split(b"\0")) - {b""}):
+        key = os.fsdecode(entry)
+        value = "false" if key.endswith(".required") else ""
+        flags.extend(("-c", f"{key}={value}"))
+    return flags
+
+
 def working_tree(repo, base, paths, selected):
-    added, omitted = untracked_files(repo, paths, selected)
-    return diff_files(repo, [base], paths) + added, omitted
+    overrides = disabled_filters(repo)
+    added, omitted = untracked_files(repo, paths, selected, overrides)
+    return diff_files(repo, [base], paths, overrides=overrides) + added, omitted
 
 
 def json_bytes(value):
@@ -108,6 +122,8 @@ def digest(capture):
 def managed_directory(repo):
     check_state_location(repo)
     directory = state_root() / "walkthroughs"
+    if directory.is_symlink():
+        raise ValueError("Factory walkthrough storage needs a directory, not a symbolic link.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     return directory
 
