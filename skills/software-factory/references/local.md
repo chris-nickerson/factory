@@ -1,71 +1,22 @@
-# Local change and verification
+# Verify a change locally
+
+A check that passed yesterday says nothing about today's code unless both ran against the same files. The local workflow keeps that link. You write down what the change must do and the commands that show it, Factory freezes them as a contract, and each result it records carries a fingerprint of the workspace it saw. Edit a file the check could read and the earlier result turns stale instead of vouching for code it never ran.
 
 Inspect from the target checkout. For a diagnosis-only task, stop when you can identify the cause or name the observation that would distinguish the remaining explanations. If the task needs no code change or the fix already exists, report the evidence directly.
 
 1. Record the scope, applicable instructions, existing edits and intended base. Keep unrelated user edits out of commits.
-2. Write the contract before editing. Save the JSON and any independent oracle outside the checkout. Give each claim a unique ID, an expected result, and either an argument list or a Python oracle. Choose commands that exit nonzero when the claim fails. A check can set a working directory relative to the repository. To use shell expansion, call a shell explicitly.
+2. [Write the contract](#write-the-contract) before editing. If viable designs would need different checks, [settle the choice](engineering.md#consequential-design-choices) first.
 3. Start the run with `factory start` and save the returned run ID. If the branch contains unrelated changes, repeat `--path` for each path under review. Factory still checks freshness against the whole source set. For full delivery, pass the intended base and require review.
-4. Capture the baseline that fits the task. Implement the scoped change and rerun the saved checks. Read the raw logs and confirm they show the behavior you meant to check.
+4. Capture the [baseline](#choose-the-baseline) that fits the task. Implement the scoped change and rerun the saved checks. Read the raw logs and confirm they show the behavior you meant to check.
 5. If the task requires review, run `factory review` on the final candidate. Factory [chooses the reviewer](roles.md#how-factory-chooses-a-default) and reports any reduced assurance. Rerun any affected verification after repairs.
 
 The evidence commands return JSON. Exit 0 means the command succeeded or the evidence gate passed. Exit 1 means a checked failure. Exit 2 means the result is incomplete, stale or blocked. If setup prevents a real observation, name the check and keep the claim open. A GUI check needs a real driver or an identified human observation. A mock verifies behavior up to the boundary it replaces.
 
-## Consequential design choices
+## Write the contract
 
-When two viable approaches satisfy the request but differ materially in what users experience, what maintainers must support, or how costly the choice is to reverse, surface the choice while the caller can still influence it. Keep routine, reversible implementation details in the normal workflow.
+Save the JSON and any independent oracle outside the checkout. Give each claim a unique ID, an expected result, and either an argument list or a Python oracle. Choose commands that exit nonzero when the claim fails. A check can set a working directory relative to the repository. To use shell expansion, call a shell explicitly.
 
-Start with the outcome the caller asked for and the constraints that actually bind it. Trace what the system must do to deliver that outcome. Identify which claims come from the code, a trace or a measurement, and which depend on assumptions. Where comparable systems or current engineering practice can inform the choice, consult primary sources, link them and explain which conditions carry over.
-
-Give the developer or supervising agent a short comparison in the conversation before implementing an option or freezing checks that select it. For each credible option, explain what users would notice and what the code would have to own. Recommend one, explain the deciding trade-off and name the observation or priority that would reverse it. If the caller already chose a policy, carry it forward. If they delegated the choice, identify it as the agent's decision and proceed. If an unresolved priority would change the choice and belongs to the caller, ask one focused question. Continue work and checks shared by the options while awaiting the answer. Carry the choice, who made it and why into the existing brief and PR.
-
-Show the person making the choice one caller's path through the proposed design to the result they would see. Draw the handoff or lay out the alternatives side by side where they can read them. Label the decision and the outcome in the terms the code and caller use. Mark a prediction as such. Use the same labels when you can show what actually shipped.
-
-For example, a chat user wants to send another message as soon as an answer finishes. A trace showing the stream waiting on unused sandbox startup justifies testing that a text-only follow-up succeeds while startup is stalled. Both background warmup and startup on first use can pass that test. Warmup can shorten the wait at the first sandbox operation, but spends capacity on unused starts and needs an owner for work that outlives a turn. Starting on demand avoids that work and puts startup latency on the first operation. How often users need a sandbox and what that wait costs them would affect the recommendation. An assertion that a text-only turn starts zero sandboxes selects the on-demand policy. Freeze it only if that policy was chosen.
-
-## Keep a feature's rules out of shared components
-
-A feature sometimes needs a guarantee from a component that other features share, such as a storage layer, an HTTP client or a request pipeline. Before you build it, decide where each part lives. A parameter, branch or check named for one feature inside a shared component is the warning sign.
-
-- Give the shared component a general capability named for what it does, not for the feature. Keep the feature's identity, rules, retries and recovery in the feature's code.
-- If callers that never see the feature must also obey the rule, such as readers of the same files, make it one standing rule in the shared component. A value that only the feature passes can't reach those callers.
-- Count what unrelated callers now pay: database queries, locks, network calls. Skip the work when a caller's input can't be affected, and measure before calling the remaining cost a problem.
-
-For example, an import must keep a copied file hidden from readers until its source record commits. Adding `import_job_id` to the file store's `write` puts the import's claim, retry and clean-up inside storage, and readers still need their own check. Instead, the store accepts an optional hold that only the importing writer passes, and one path rule tells every reader and writer which paths can be held. A rename that can't touch such a path makes no lookup.
-
-## Trace the change beyond the diff
-
-For a design with several writers, identify what each owns. Two independent jobs that record their progress in one file can overwrite each other's updates. Separate progress records may remove the need for coordination. If the jobs consume one shared budget, enforce that limit where the budget is updated and exercise competing writes. For stateful code, list the valid states and transitions before adding flags that callers must keep in sync.
-
-When changing a boundary, follow a value to the consumer whose behavior depends on it. A symbol search can miss a shell script parsing stdout, a released client decoding a field, or a cleanup handler running after cancellation. Identify the assumption that makes the change safe and exercise that consumer. For example, when adding progress output to a command, pipe its output through the existing JSON reader.
-
-If successive fixes fail the same check, identify the assumption they share. For a queue that keeps growing after worker increases, measure arrivals and completions per partition. A single busy partition and a slow sink call for different fixes. Choose the next experiment by what would distinguish the explanations.
-
-## Choose the baseline
-
-- **Bug fix or new behavior.** Exercise the reported failure or missing behavior through the public entry point. Replay the same case after the change.
-- **Behavior-preserving refactor.** Capture a passing example on the original implementation. Replay the same inputs against the candidate and compare observable output, errors or side effects. If a contract crosses a release or process boundary, exercise the consumer that depends on it. For a saved format, keep a record written by the released version and open it with the candidate. A candidate reading its own output covers a different case.
-- **Performance claim.** Define the operation the user waits for, a representative workload and the metric. Check that both versions complete the same amount of correct work inside the timed interval, including deferred work and failures. Match meaningful settings and cache state, alternate repeated baseline and candidate runs, and report the unit, median and spread. If variation obscures the difference, report it as inconclusive. A contract can run the project's benchmark and retain its raw samples beside the correctness result.
-- **Checks that enforce a requirement.** Choose a valid input and a known violation from the requirement or last accepted release. Run both through the command or service that decides whether work proceeds. A passing build on valid input cannot show that the check still blocks a violation. Assert the outcome its caller uses. The rule can move between files, and a CI job may treat every nonzero exit alike. For an intentional policy change, choose examples on either side of the new boundary. Reuse existing evidence when it already shows both outcomes.
-
-## Choose which tests to keep
-
-Start with the suite the PR began with. Honor the repository’s required checks. Otherwise, leave a proposed test out unless a credible fault in this change would cause a consequential failure for a caller, the nearest existing checks would miss it, and catching it on future changes earns the ongoing setup, runtime and maintenance. A supported older record or a reachable retry can establish that risk before anyone reports an incident. Apply the same standard to each added case or assertion, whoever suggested it. Extend an existing case when one assertion closes the gap. Use a one-time probe to verify the change when recurring coverage adds little.
-
-Use the cheapest boundary that can expose the fault. Drive the real consumer when the risk lies in wiring, storage, process lifetime or compatibility. Use a clock, fake or stub to control an external dependency when it preserves the behavior in question. Derive the expected result from the requirement, a trusted example or an invariant. Assert exact error text or payload fields only when callers depend on them. A useful test fails on a plausible wrong result and stays green after an internal refactor. For a disputed assertion, try both edits in a disposable checkout.
-
-Control time, randomness and shared state. Wait for observable events with bounded waits. Give randomized failures replayable inputs. Investigate a flaky failure before accepting a retry. Keep setup small enough that a failure points to the broken promise. Profile slow feedback before dropping coverage.
-
-Cut PR-added cases that do not earn a place, including copies of existing checks and assertions that only mirror the implementation. When replacing or removing a pre-existing test, identify the guarantee that survives elsewhere or the requirement that changed. Protect published formats, significant side effects and failure paths, including cases where exact bytes matter. Judge the suite by the regressions it catches and the cost of keeping it trustworthy. Test counts and coverage percentages alone cannot answer either question.
-
-## When a model controls the outcome
-
-Identify the decision the user depends on and where it happens. Use deterministic checks for guarantees the runtime enforces, including any side effects it prevents. If success also depends on a model interpreting input, choosing an action or stopping, put a real model run through that decision in the contract. A reviewer model reading the diff or a scripted model response exercises a different boundary.
-
-Start with the project's eval runner, supported model and normal inputs. Choose a case that could disprove the claim and an observable outcome, such as the resulting artifact, action trace or scored response. A local fixture can stand in for external effects. Record what it replaces. Run a baseline or simpler candidate under the same conditions when claiming an improvement; a passing baseline leaves that improvement unproven.
-
-Use contrasting inputs when claiming generality. Include other supported models when their behavior matters to the claim, and repeat trials when estimating reliability. Record the revision, model and settings, cases, outcomes and trial counts. Limit the conclusion to what those runs sampled. If a required model or harness is unavailable, keep that claim open and finish the checks that can run.
-
-Example contract for a public library function, with a separate engineering check:
+This contract checks a public library function through a consumer, with a separate engineering check:
 
 ```json
 [
@@ -75,6 +26,10 @@ Example contract for a public library function, with a separate engineering chec
 ```
 
 An oracle is copied into the frozen run contract. Factory executes it in a new Python process with the target as its working directory. Import the target as a real consumer would. For a local source import, add `os.getcwd()` to the oracle's module search path. Let failed assertions or other errors exit nonzero. For an external service, verify the responding build identity inside the oracle. Keep the contract and any attached state outside the workspace.
+
+For build-only, configuration, documentation or unusual tasks, choose a fitting consumer or artifact check. An independent Python oracle can call any installed runtime. A target can declare repeatable command candidates as argument arrays in the `[checks]` table of `software-factory.toml`. Inspect reads those declarations, and the agent selects an appropriate check for the contract.
+
+## Run the checks
 
 For a check-only run, save the contract as `../contract.json` and run these commands from the project directory:
 
@@ -99,15 +54,28 @@ Use the `run` field in later commands. Set `--timeout` on `factory check` to lim
 
 After an interrupted or failed run, use `factory check "$run" --remaining` to retry claims that still need passing evidence. Factory reuses a pass when the workspace fingerprint matches and the saved log is intact. Use the full check when you need a fresh observation, including after changes to an external service.
 
+A run tracks the Git source set, including staged content, tracked working files and unignored new files. In plain folders it hashes the file tree. Put generated outputs in the repository's established ignored directories or outside it. If the subject differs after a check, that attempt is blocked. Receipts persist under `FACTORY_STATE_DIR` or the user's XDG state directory. Use the same state directory for all invocations on one worktree so Factory coordinates them through the same lock. Other applications can still write to it.
+
 ### Keep slow checks fresh across unrelated edits
 
 By default, any change to the workspace makes every check result stale, including a commit that leaves the files unchanged. If a claim's command reads only file contents, add `ignore` to the claim. Factory then fingerprints the files outside the listed paths and leaves out HEAD and the index. A commit, or an edit to an ignored path, then leaves that result fresh, and `factory check "$run" --remaining` reruns only the claims the change affected. Each entry names a file, a directory such as `Docs/`, or a glob such as `*.md`, whose `*` also matches across directories. Use `"ignore": []` for a check that can read any file but no Git history. A new file outside the ignored paths still makes the result stale.
 
 List only paths the command can't read. A Release build can ignore `Tests/` and `Docs/`. A unit suite that loads fixtures from `Tests/` must not ignore them. Leave `ignore` out of a claim that reads Git history or the index, such as a version stamp from `git describe` or a check of `git diff --cached`. The review always uses the whole workspace fingerprint. `factory status` shows each claim's `ignore` list beside its result.
 
-A run tracks the Git source set, including staged content, tracked working files and unignored new files. In plain folders it hashes the file tree. Put generated outputs in the repository's established ignored directories or outside it. If the subject differs after a check, that attempt is blocked. Receipts persist under `FACTORY_STATE_DIR` or the user's XDG state directory. Use the same state directory for all invocations on one worktree so Factory coordinates them through the same lock. Other applications can still write to it.
+## Choose the baseline
 
-For build-only, configuration, documentation or unusual tasks, choose a fitting consumer or artifact check. An independent Python oracle can call any installed runtime. A target can declare repeatable command candidates as argument arrays in the `[checks]` table of `software-factory.toml`. Inspect reads those declarations, and the agent selects an appropriate check for the contract.
+- **Bug fix or new behavior.** Exercise the reported failure or missing behavior through the public entry point. Replay the same case after the change.
+- **Behavior-preserving refactor.** Capture a passing example on the original implementation. Replay the same inputs against the candidate and compare observable output, errors or side effects. If a contract crosses a release or process boundary, exercise the consumer that depends on it. For a saved format, keep a record written by the released version and open it with the candidate. A candidate reading its own output covers a different case.
+- **Performance claim.** Define the operation the user waits for, a representative workload and the metric. Check that both versions complete the same amount of correct work inside the timed interval, including deferred work and failures. Match meaningful settings and cache state, alternate repeated baseline and candidate runs, and report the unit, median and spread. If variation obscures the difference, report it as inconclusive. A contract can run the project's benchmark and retain its raw samples beside the correctness result.
+- **Checks that enforce a requirement.** Choose a valid input and a known violation from the requirement or last accepted release. Run both through the command or service that decides whether work proceeds. A passing build on valid input cannot show that the check still blocks a violation. Assert the outcome its caller uses. The rule can move between files, and a CI job may treat every nonzero exit alike. For an intentional policy change, choose examples on either side of the new boundary. Reuse existing evidence when it already shows both outcomes.
+
+## When a model controls the outcome
+
+Identify the decision the user depends on and where it happens. Use deterministic checks for guarantees the runtime enforces, including any side effects it prevents. If success also depends on a model interpreting input, choosing an action or stopping, put a real model run through that decision in the contract. A reviewer model reading the diff or a scripted model response exercises a different boundary.
+
+Start with the project's eval runner, supported model and normal inputs. Choose a case that could disprove the claim and an observable outcome, such as the resulting artifact, action trace or scored response. A local fixture can stand in for external effects. Record what it replaces. Run a baseline or simpler candidate under the same conditions when claiming an improvement; a passing baseline leaves that improvement unproven.
+
+Use contrasting inputs when claiming generality. Include other supported models when their behavior matters to the claim, and repeat trials when estimating reliability. Record the revision, model and settings, cases, outcomes and trial counts. Limit the conclusion to what those runs sampled. If a required model or harness is unavailable, keep that claim open and finish the checks that can run.
 
 ## Later outcomes
 

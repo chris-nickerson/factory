@@ -71,9 +71,14 @@ def show_roles(args):
 def register(sub):
     parser = sub.add_parser(
         "doctor",
-        help="Inspect local prerequisites, model logins and what fills each role",
+        help="Inspect local prerequisites, harness sign-in and what fills each role",
     )
-    parser.add_argument("--profile", choices=("local", "paired"), default="local")
+    parser.add_argument(
+        "--profile",
+        choices=("local", "paired"),
+        default="local",
+        help="local checks only, or also the two harnesses paired roles need",
+    )
     parser.add_argument(
         "--repo", default=".", help="project whose role settings apply"
     )
@@ -81,7 +86,9 @@ def register(sub):
     parser = sub.add_parser(
         "roles", help="Show which harness and model fill each role, and why"
     )
-    parser.add_argument("--repo", default=".")
+    parser.add_argument(
+        "--repo", default=".", help="project whose role settings apply"
+    )
     parser.add_argument(
         "--approve",
         action="store_true",

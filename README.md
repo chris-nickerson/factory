@@ -1,26 +1,52 @@
 # Software Factory
 
-I want coding agents to understand a problem before they change code, make the smallest change that holds up, and give me enough evidence to decide what to do next. Sometimes that means shipping a small fix. Sometimes it means finding the missing evidence, simplifying a design, or leaving the code alone. I’m building Software Factory to grow into a way of working across the whole engineering task, from the first question through the pull request.
+Software Factory is a set of engineering habits for coding agents, packaged as an agent skill and a small command-line tool. It helps an agent carry a piece of work, whether a bug, a feature, a slow request, a design question or a pull request, from the first question to a result you can trust. The goal is simple: more good work shipped, with less supervision than an agent would otherwise need.
 
-Today, Factory is an installable agent skill and a local CLI. The skill chooses checks and review based on the implementation. For a timing adjustment, that might mean watching the interaction and running the project’s checks. If the same change also affects when a result is saved, the agent can add an interruption test and an independent review before opening the PR. The CLI runs checks, saves what happened, and coordinates separate model sessions when a workflow calls for them.
+## Why it exists
+
+Suppose you ask a coding agent to fix a bug. It reads some code, changes a line, runs the tests and tells you the bug is fixed. The tests are green. Is the bug fixed?
+
+You don't know yet. Nobody watched the bug happen before the change, so nobody can say the change made it stop. Perhaps the tests never reach the broken path. Perhaps the agent edited another file after the tests ran. Perhaps the fix works, but it put one feature's rule inside a component that six other features share. The agent isn't being careless on purpose. It reported what it expected to be true, not what it saw.
+
+Now suppose the agent works another way. Before editing anything, it reproduces the bug through the same entry point you used and writes down a check that fails because of it. Factory freezes that check and records a fingerprint of the code it ran against. The agent makes its change, and the same check passes. By default, if anything changes afterward, even one more commit, Factory marks the earlier pass stale instead of letting it vouch for code it never ran. Finally, a model from another vendor, one that didn't write the change, reviews the diff and backs each finding with the case that triggers it.
+
+That's the whole idea in miniature. Understand the problem before changing code. Make the smallest change that holds up. Keep evidence that knows when it has expired, and stop where you were asked to stop. Sometimes the result is a small fix. Sometimes it's a missing observation, a simpler design, or a good reason to leave the code alone.
+
+I've learned habits like these over years of building software with AI agents. Factory is where I write them down, so any agent can bring them to any task without my repeating them. A bug fix is only the smallest example. The same habits apply to every stage of engineering work.
 
 ## What you can ask for
 
-| If you need to | Ask Factory to |
-| --- | --- |
-| Fix a bug or build a change | Confirm the behavior through a real entry point, make the change, and show what happens afterward. |
-| Diagnose a stall or slow operation | Collect a live trace or analyze the one you supply, identify the cause, and measure a repair when requested. |
-| Try a design or match a reference UI | Build a disposable prototype to settle the decision, or render both versions to check visual parity. |
-| Compare two implementations of a command | Replay the same workload in two checkouts and compare its output and elapsed time. |
-| Deliver a stack of PRs | Check each parent and child, follow CI and review feedback, and land eligible changes when asked. |
-| Decide between designs or diagnose a hard problem | Have two models investigate independently, then compare the evidence behind their conclusions. |
-| Simplify a branch | Give fresh model sessions the branch, its constraints, and the checks it must pass. |
-| Upgrade a dependency or clear a scanner alert | Find which version the project actually installs and check the code that uses it. |
-| Review a change | Have a fresh session from a model that didn’t write the change review the scoped diff and back each finding with the case that triggers it. |
-| Coordinate a migration across several branches | Show which pieces can start, which depend on earlier work, and which need fresh evidence when you pick the project back up. [Plan a multi-stage change](skills/software-factory/references/plans.md) |
-| Understand a diff | Get an offline HTML walkthrough that follows the behavior and links to the captured edits. [Diff walkthroughs](skills/software-factory/references/walkthroughs.md) |
-| Prepare a pull request | Explain the change, follow CI and review feedback, and fix confirmed issues. |
-| Improve documentation | Check what the project does and write instructions someone can follow without reading the ticket. |
+Describe the outcome you want. You don't need to name a procedure.
+
+| Stage | If you need to | Ask Factory to |
+| --- | --- | --- |
+| Understand | Diagnose a stall or slow operation | Collect a live trace or analyze the one you supply, identify the cause, and measure a repair when requested. |
+| | Understand a diff | Get an offline HTML walkthrough that follows the behavior and links to the captured edits. [Diff walkthroughs](skills/software-factory/references/walkthroughs.md) |
+| Decide | Decide between designs or diagnose a hard problem | Have two models investigate independently, then compare the evidence behind their conclusions. |
+| | Try a design or match a reference UI | Build a disposable prototype to settle the decision, or render both versions to check visual parity. |
+| | Coordinate a migration across several branches | Show which pieces can start, which depend on earlier work, and which need fresh evidence when you pick the project back up. [Plan a multi-stage change](skills/software-factory/references/plans.md) |
+| Build | Fix a bug or build a change | Confirm the behavior through a real entry point, make the change, and show what happens afterward. |
+| | Simplify a branch | Give fresh model sessions the branch, its constraints, and the checks it must pass. |
+| | Compare two implementations of a command | Replay the same workload in two checkouts and compare its output and elapsed time. |
+| | Upgrade a dependency or clear a scanner alert | Find which version the project actually installs and check the code that uses it. |
+| | Improve a measured outcome | Try one change at a time against a frozen metric and keep only gains larger than ordinary variation. [Hill-climbing](skills/software-factory/references/hill-climbing.md) |
+| Verify | Run checks you can trust later | Freeze the checks as a contract, run them, and see which results went stale when the code changed. [Local workflow](skills/software-factory/references/local.md) |
+| | Review a change | Have a fresh session from a model that didn’t write the change review the scoped diff and back each finding with the case that triggers it. |
+| Ship | Prepare a pull request | Explain the change, follow CI and review feedback, and fix confirmed issues. |
+| | Deliver a stack of PRs | Check each parent and child, follow CI and review feedback, and land eligible changes when asked. |
+| Learn | Record what happened after shipping | Attach a later correction or field result to the run that verified the change. |
+| | Improve documentation | Check what the project does and write instructions someone can follow without reading the ticket. |
+
+The agent decides how much process a change deserves. For a timing adjustment, that might mean watching the interaction and running the project’s checks. If the same timer also decides when a result is saved, the agent can add an interruption test and an independent review before opening the PR.
+
+## How it fits together
+
+Factory has two parts that ship together.
+
+- **The skill** holds the judgment: which route a request needs, what evidence would show the change works, which design choices to raise with you and where to stop. It's plain Markdown that an agent host such as Codex or Claude Code loads when a task calls for it. [The skill](skills/software-factory/SKILL.md)
+- **The CLI** holds the mechanism: it freezes checks, runs them under supervision, fingerprints the workspace, coordinates separate model sessions and saves a receipt for each step. It uses only Python's standard library and keeps its records on your machine. [How Factory works](docs/architecture.md)
+
+Factory grows the same way it asks agents to work. When a habit proves itself on real tasks, it becomes guidance. A proposed change to that guidance is tried on the case that motivated it, a second case and an unrelated control before it ships. [Contributing](CONTRIBUTING.md)
 
 ## Install
 

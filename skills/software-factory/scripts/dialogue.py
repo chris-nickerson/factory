@@ -393,10 +393,16 @@ def register(subparsers):
     )
     modes = parser.add_subparsers(dest="consensus_action", required=True)
     for mode in GOALS:
-        config = modes.add_parser(mode)
-        config.add_argument("--repo", type=Path, default=Path.cwd())
-        config.add_argument("--task", required=True)
-        config.add_argument("--exchanges", type=_positive, default=3)
+        config = modes.add_parser(mode, help=f"Start a {mode} discussion between two models")
+        config.add_argument(
+            "--repo", type=Path, default=Path.cwd(), help="checkout both participants read"
+        )
+        config.add_argument(
+            "--task", required=True, help="the neutral brief both participants receive"
+        )
+        config.add_argument(
+            "--exchanges", type=_positive, default=3, help="discussion budget (default 3)"
+        )
         # Accept invocations generated for the old CLI without limiting agents.
         config.add_argument("--timeout", type=_positive, help=argparse.SUPPRESS)
         config.add_argument("--deadline", type=_positive, help=argparse.SUPPRESS)
@@ -413,8 +419,11 @@ def register(subparsers):
         config.add_argument(
             "--opus-model", help="model for whichever participant uses Claude Code"
         )
-    for mode in ("resume", "status"):
-        modes.add_parser(mode).add_argument("run")
+    for mode, summary in (
+        ("resume", "Continue a saved discussion"),
+        ("status", "Show a saved discussion's result"),
+    ):
+        modes.add_parser(mode, help=summary).add_argument("run", help="consensus run ID")
     parser.set_defaults(func=handle)
 
 
@@ -432,7 +441,7 @@ def handle(args):
         directory = _run_dir(uuid.uuid4().hex)
         if directory.is_relative_to(repo):
             raise DialogueError(
-                "FACTORY_STATE_DIR must be outside the target repository."
+                "FACTORY_STATE_DIR must be outside the target workspace"
             )
         subject = snapshot(repo)
         participants = roles.consensus_pair(
@@ -477,7 +486,7 @@ def handle(args):
         if snapshot(Path(result["repo"])) != result["subject"]:
             result = _view(
                 directory,
-                "Repository differs from the saved subject. The recorded turns are historical.",
+                "Repository differs from the frozen subject. The recorded turns are historical.",
             )
         elif result["status"] == "pending" and (directory / "blocker.json").exists():
             result = _view(directory, _load(directory / "blocker.json")["reason"])
