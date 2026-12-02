@@ -208,6 +208,8 @@ def call_context(run, record, folder):
         f"Permitted file paths/subtrees: {json.dumps(run['allow'])}. "
         "Read applicable AGENTS.md and repository instructions. Edit only when you can explain "
         "how a change preserves the contract and reduces complexity. Keeping the design is valid. "
+        "Look for new machinery an existing repository or platform capability can replace. "
+        "Check its behavior for current callers, including failures, before consolidating. "
         "Review comments and docstrings in the branch delta. Remove narration. If a comment "
         "justifies an internal workaround, inspect the symbol and simplify it within scope. "
         "For a recurring mistake, prefer a clearer API or a focused executable check, reusing "

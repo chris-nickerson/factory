@@ -9,6 +9,8 @@ description: Use Factory to implement and verify engineering changes, get an ind
 
 Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there.
 
+Trace the callers that need the behavior. Check whether an existing setting, API or code path already delivers it. If a change is needed, look first for a repository or platform capability that fits its error handling and other guarantees. Add a dependency or abstraction when it solves a concrete need the simpler path leaves open.
+
 - **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. That can be sufficient evidence for the PR.
 - **Add a specific Factory step** when it answers a question direct checks leave open. Freeze a check when you need the same evidence across revisions. Ask an independent reviewer to trace a subtle interaction. Use a fresh simplification pass when the implementation has more moving parts than the behavior needs. Each can be useful on its own.
 - **Use [full delivery](references/delivery.md)** when the user requests it, when they ask you to carry an independent design through implementation, or when the work warrants both design consensus and fresh simplification. Agreed behavior can still leave consequential engineering choices. Settle those choices before implementation and simplify the checked change before final review.
@@ -49,6 +51,8 @@ If a substantial agent-written change would benefit from a guided reading order,
 For a check-only request, run the local checks. If the request requires independent review, include the review step. For verification-only and review-only requests, report the requested results and stop.
 
 If the user only asks you to stop pushing, stop using the push-enabled run and leave its saved state in place. Resuming it would still use the original remote. If the user asks you to continue locally, [release any stopped push-enabled run](references/simplify.md#recovery) and start a new run without `--push`.
+
+When reviewing a change, trace the work added to a representative operation. Count calls, bytes or allocations where the diff makes the cost clear. When a plausible regression or a performance requirement depends on workload, use the [performance procedure](references/diagnostics.md) to compare the affected path under the same conditions.
 
 For changes to stored data, concurrent writers, replicas, event processing or data-system performance, select a [failure history and consumer observation](references/data-systems.md) when designing or reviewing the contract.
 
