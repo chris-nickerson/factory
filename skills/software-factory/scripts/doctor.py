@@ -77,7 +77,7 @@ def register(sub):
         "--profile",
         choices=("local", "paired"),
         default="local",
-        help="local checks only, or also the two harnesses paired roles need",
+        help="local checks only, or also both harnesses, which paired roles use for independent sessions",
     )
     parser.add_argument(
         "--repo", default=".", help="project whose role settings apply"

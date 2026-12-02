@@ -1,5 +1,7 @@
 # Verify a change locally
 
+<a id="local-change-and-verification"></a>
+
 A check that passed yesterday says nothing about today's code unless both ran against the same files. The local workflow keeps that link. You write down what the change must do and the commands that show it, Factory freezes them as a contract, and each result it records carries a fingerprint of the workspace it saw. Edit a file the check could read and the earlier result turns stale instead of vouching for code it never ran.
 
 Inspect from the target checkout. For a diagnosis-only task, stop when you can identify the cause or name the observation that would distinguish the remaining explanations. If the task needs no code change or the fix already exists, report the evidence directly.

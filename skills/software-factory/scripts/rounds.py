@@ -677,7 +677,7 @@ def register(subparsers):
     p.add_argument(
         "--simplifier",
         metavar="SPEC",
-        help="HARNESS[:MODEL] or :MODEL for this run, such as claude:frontier",
+        help="the harness and model for this run, as HARNESS[:MODEL] or :MODEL, such as claude:frontier",
     )
     p.add_argument(
         "--commit-subject", help="checkpoint subject required by the target repository"

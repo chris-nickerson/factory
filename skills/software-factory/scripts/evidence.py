@@ -526,12 +526,12 @@ def register(sub):
     parser.add_argument("--repo", default=".", help="target checkout (default current directory)")
     parser.add_argument("--task", required=True, help="the brief: requirements and relevant facts")
     parser.add_argument(
-        "--contract", type=Path, required=True, help="JSON file of claims to freeze"
+        "--contract", type=Path, required=True, help="path to the JSON file of claims to freeze"
     )
     parser.add_argument(
         "--require-review", action="store_true", help="make an independent review part of the gate"
     )
-    parser.add_argument("--base", help="Git ref for the full change under review")
+    parser.add_argument("--base", help="the Git ref for the full change under review")
     parser.add_argument(
         "--path",
         action="append",
@@ -567,7 +567,7 @@ def register_review(sub):
     parser.add_argument(
         "--reviewer",
         metavar="SPEC",
-        help="HARNESS[:MODEL] or :MODEL for this review, such as claude or :standard",
+        help="the harness and model for this review, as HARNESS[:MODEL] or :MODEL, such as claude or :standard",
     )
     parser.add_argument("--model", help="reviewer model; without --reviewer, a Codex model")
 

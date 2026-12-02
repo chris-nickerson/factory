@@ -447,7 +447,7 @@ def document(capture, guide):
         scope += " · Selected paths: " + ", ".join(capture["paths"])
     template = Template(Path(__file__).with_name("walkthrough.html").read_text(encoding="utf-8"))
     return template.substitute(
-        title=inline(field(guide, "title")), tab_title=html(field(guide, "title").replace("`", "")),
+        title=inline(field(guide, "title")), tab_title=html(re.sub(r"`([^`\n]+)`", r"\1", field(guide, "title"))),
         summary=inline(field(guide, "summary")),
         scenario=inline(field(example, "scenario")), before=inline(field(example, "before")),
         after=inline(field(example, "after")), basis=inline(field(example, "basis")),

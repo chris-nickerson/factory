@@ -223,16 +223,19 @@ class WalkthroughTests(unittest.TestCase):
         captured = self.capture()
         plan = self.plan(captured)
         guide = json.loads(plan.read_text())
-        guide["title"] = "Resume with `page`"
+        guide["title"] = "Resume with `page` after a lone ` mark"
         guide["steps"][0]["explanation"] = (
             "Read `<b>checkpoint</b>`.\n\nThen compare:\n```text\n10:00  write page 1\n10:01  <crash>\n```\nDone."
         )
         plan.write_text(json.dumps(guide))
         page = Path(self.render(captured, plan)["html"]).read_text()
-        self.assertIn("<title>Resume with page · Factory</title>", page)
-        self.assertIn("<h1>Resume with <code>page</code></h1>", page)
-        self.assertIn("<p>Read <code>&lt;b&gt;checkpoint&lt;/b&gt;</code>.</p><p>Then compare:</p>", page)
-        self.assertIn("<pre><code>10:00  write page 1\n10:01  &lt;crash&gt;</code></pre><p>Done.</p>", page)
+        self.assertIn("<title>Resume with page after a lone ` mark · Factory</title>", page)
+        self.assertIn("<h1>Resume with <code>page</code> after a lone ` mark</h1>", page)
+        self.assertIn("<p>Read <code>&lt;b&gt;checkpoint&lt;/b&gt;</code>.</p>", page)
+        self.assertIn("<p>Then compare:</p>", page)
+        self.assertIn("<pre><code>10:00  write page 1\n10:01  &lt;crash&gt;</code></pre>", page)
+        self.assertIn("<p>Done.</p>", page)
+        self.assertNotIn("<b>", page)
 
     def test_map_lists_unlinked_files_and_limits_inline_source_to_the_cited_range(self):
         self.git("rm", "-q", "drop.txt")

@@ -411,7 +411,7 @@ def register(subparsers):
             config.add_argument(
                 f"--{slot}",
                 metavar="SPEC",
-                help=f"HARNESS[:MODEL] or :MODEL for participant {slot.upper()}",
+                help=f"the harness and model for participant {slot.upper()}, as HARNESS[:MODEL] or :MODEL",
             )
         config.add_argument(
             "--gpt-model", help="model for whichever participant uses Codex"

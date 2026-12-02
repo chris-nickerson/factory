@@ -4,6 +4,8 @@ Write for a capable reader who missed the conversation. Lead with what the reade
 
 ## Write in Factory's voice
 
+<a id="write-in-plain-technical-english"></a>
+
 Write everything in [Factory's voice](voice.md). In the README, use the first person when you say why Factory exists or what you want it to become. In a procedure, speak to the person doing the work. Use the same term for the same thing, match the names the reader sees in code, commands and output, and use headings that answer a reader's question.
 
 | Reader's task | What to write |
@@ -57,7 +59,7 @@ Read each changed comment, docstring and suppression beside the code it describe
 - An explanation of behavior forced by something the project can't change, such as a dependency, platform, vendor or protocol, or a promise to records and installs that earlier releases already wrote.
 - A link to an issue or specification that explains a constraint the code can't express.
 
-Delete the rest: narration of what the next line does, change history, banners and commented-out code. If you can't tell whether a comment qualifies, read the code it describes. If the doubt survives, delete the comment.
+Delete the rest: narration of what the next line does, change history, banners and commented-out code. If you can't tell whether a comment qualifies, read the code it describes, and follow a workaround to its cause as described below. If the doubt survives both, delete the comment.
 
 When a comment explains a surprise in code the project owns, the surprise is the problem. Make the code say it with a clearer name, an extracted function, a type or an enforced check, then delete the comment. If a comment says two values must always agree, derive one from the other or enforce the invariant at the write boundary. When the reshaping falls outside the task's scope, keep the shortest explanation a maintainer needs to avoid the wrong change, and report the symbol as a follow-up.
 
@@ -65,7 +67,7 @@ Words such as "important", "do not remove" and "too risky" are claims to check, 
 
 When a comment describes a workaround, follow it to the cause. For a dependency or platform constraint, verify the affected version and behavior using the pinned source, an upstream issue or a reproduction. Keep the reason near the affected call. If Factory or the target project owns the cause, fix it within the task's scope. For a cause outside scope, retain any explanation still needed for safe maintenance and report what remains.
 
-For a lint or type-check suppression, identify the exact diagnostic and run the checker with the suppression removed. Fix a genuine defect. If the rule protects correctness or safety, change the code rather than keep the suppression. When the checker rejects a valid case, or the rule only enforces style, keep the narrowest justified exception.
+For a lint or type-check suppression, identify the exact diagnostic and run the checker with the suppression removed. Fix a genuine defect. If the rule protects correctness or safety, change the code rather than keep the suppression. When the checker rejects a valid case, keep the narrowest justified exception.
 
 ## Change documentation with the code
 
