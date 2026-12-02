@@ -1,6 +1,6 @@
 # Write and maintain documentation
 
-Write for a capable reader who missed the conversation. Lead with what the reader can do or what result they should expect. This guide applies to documentation, agent instructions, pull requests, CLI text and code comments.
+Write for a capable reader who missed the conversation. Lead with what the reader can do or what result they should expect. This guide applies to documentation, agent instructions, pull requests, walkthroughs, CLI text and code comments.
 
 ## Write in plain technical English
 
@@ -21,6 +21,18 @@ Write like you’re explaining the work to a teammate. In the README, use first 
 | Recover from an error | Say what failed, what the reader can safely do next and where details are available. Check whether callers depend on the exact output. |
 
 For pull request descriptions, start from the [PR writing guide](pr-descriptions.md).
+
+## Explain how something works
+
+Start with the smallest situation in which the reader needs the idea. Give them something they can picture or follow, such as one retry, one message or one row. Show where the simple approach runs out. Introduce the new mechanism and its name when they answer a question the reader already has.
+
+Carry the same example through the mechanism. Follow the order in which things happen and show what each step changes. When a failure or a trade-off matters, change one condition in the example and follow it again. Say what the caller sees, which assumption the result depends on, and what a different design would cost. A timeline, table or diagram earns its place when it helps the reader check that reasoning.
+
+> The exporter writes page two, then saves the number of the next page. If it stops after both steps, the retry can start at page three. Now suppose it stops between the two steps. The last saved number still points to page two, so the retry can write that page again. If duplicates matter, the reader needs to know what makes writing page two twice safe.
+
+Use this approach for explanations and walkthroughs. Keep direct instructions and reference entries as short as the reader's task allows. In a walkthrough, ask the reader to predict one outcome from the mechanism you just explained, then show the result and its cause.
+
+Charles Petzold builds an abstraction from cases the reader can already reason about. Martin Kleppmann starts with a simple case, states the assumptions, and changes a condition to expose the trade-off. [Petzold's sample chapter from Code](https://ptgmedia.pearsoncmg.com/images/9780137909100/samplepages/9780137909100_Sample.pdf) · [Kleppmann's chapter on replication](https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/ch05.html)
 
 ## Factory terms
 

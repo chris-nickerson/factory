@@ -1,6 +1,6 @@
 ---
 name: software-factory
-description: Use Factory to implement and verify engineering changes, get an independent review of a scoped diff, or get a design or diagnosis from two models that investigate independently, such as GPT and Claude. Use it to diagnose live symptoms and captured traces, measure performance, compare implementations, prototype decisions, verify visual parity, and deliver PR stacks. Use it to plan or resume multi-stage projects. Use it for focused simplification, measured hill-climbing, dependency upgrades and advisory remediation, PR descriptions, and documentation.
+description: Use Factory to implement and verify engineering changes, get an independent review of a scoped diff, or get a design or diagnosis from two models that investigate independently, such as GPT and Claude. Use it to diagnose live symptoms and captured traces, measure performance, compare implementations, prototype decisions, verify visual parity, and deliver PR stacks. Use it to plan or resume multi-stage projects, or to explain a diff in a portable HTML walkthrough. Use it for focused simplification, measured hill-climbing, dependency upgrades and advisory remediation, PR descriptions, and documentation.
 ---
 
 # Software Factory
@@ -38,10 +38,13 @@ For Factory commands, use `scripts/factory` in this skill's real directory or a 
 | Build, babysit or land a stack of dependent PRs | Follow [stack delivery](references/stacks.md) for the requested endpoint and each PR's current base and head. |
 | Implement a change, locally or for a PR | [Choose the checks and review the implementation warrants](#choose-how-to-implement-a-change). |
 | Run repeatable checks or get an independent review of a scoped diff | Use a frozen contract and the requested checks or review. [Local workflow](references/local.md) |
+| Explain a diff, branch, or PR in HTML | Follow the [diff walkthrough procedure](references/walkthroughs.md). |
 | Write or revise a PR description | Use the [PR writing guide](references/pr-descriptions.md) and the target repository's template. |
 | Write, revise or clean up documentation | Use the [Factory writing guide](references/documentation.md). |
 | Prepare an existing PR for review or babysit one | Use the [PR review workflow](references/delivery.md#pr-review-workflow). |
 | Attach a real-world correction to a prior run | Use `factory outcome` with the relevant run and observed behavior. [Later outcomes](references/local.md#later-outcomes) |
+
+If a substantial agent-written change would benefit from a guided reading order, offer a [diff walkthrough](references/walkthroughs.md) in the implementation handoff. Generate it when asked.
 
 For a check-only request, run the local checks. If the request requires independent review, include the review step. For verification-only and review-only requests, report the requested results and stop.
 
