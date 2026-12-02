@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from harness import model_identity, run_turn
+import delivery
 import roles
 from supervision import turn_stopped
 from workspace import repo_root, snapshot, state_root, workspace_lock, write_json
@@ -169,9 +170,10 @@ def _next_accept(turns):
     return last["id"] if last["status"] == "RESOLUTION_PROPOSED" else None
 
 
-def _view(directory, message=None):
+def _view(directory, message=None, *, turns=None):
     meta = _load(directory / "run.json")
-    turns = _turns(directory)
+    if turns is None:
+        turns = _turns(directory)
     result = {
         "run": directory.name,
         "mode": meta["mode"],
@@ -395,6 +397,7 @@ def register(subparsers):
     for mode in GOALS:
         config = modes.add_parser(mode)
         config.add_argument("--repo", type=Path, default=Path.cwd())
+        config.add_argument("--delivery", help="Link this run to a delivery at launch")
         config.add_argument("--task", required=True)
         config.add_argument("--exchanges", type=_positive, default=3)
         # Accept invocations generated for the old CLI without limiting agents.
@@ -448,6 +451,7 @@ def handle(args):
         opening_goal = GOALS[action]
         if action == "design":
             opening_goal += (
+                " Include a short Tradeoff: sentence naming the alternatives and what each costs."
                 " If a proposed safeguard or dependency pulls another subsystem into scope, "
                 "trace one affected caller through the current code and the proposed rollout. "
                 "Identify the required user outcome, whether a simpler release order meets it, "
@@ -467,6 +471,7 @@ def handle(args):
                 "exchanges": args.exchanges,
             },
         )
+        delivery.link(getattr(args, "delivery", None), "consensus", directory)
         print(f"Consensus run {directory.name}", file=sys.stderr, flush=True)
     else:
         directory = _run_dir(args.run)
