@@ -4,7 +4,7 @@ I want coding agents to understand a problem before they change code, make the s
 
 Today, Factory is an installable agent skill and a local CLI. The skill chooses checks and review based on the implementation. For a timing adjustment, that might mean watching the interaction and running the project’s checks. If the same change also affects when a result is saved, the agent can add an interruption test and an independent review before opening the PR. The CLI runs checks, saves what happened, and coordinates separate model sessions when a workflow calls for them.
 
-To catch up on a full delivery, ask Codex what changed or run `factory delivery status` in a terminal. Use `factory delivery status ID --follow` to watch new observations. [Follow a delivery](skills/software-factory/references/delivery.md#follow-a-delivery)
+When Factory implements a PR, Codex posts progress from the steps it takes. To catch up, ask Codex what changed or run `factory delivery status` in a terminal. Use `factory delivery status ID --follow` to watch new observations. [Follow a delivery](skills/software-factory/references/delivery.md#follow-a-delivery)
 
 ## What you can ask for
 
