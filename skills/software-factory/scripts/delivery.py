@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import dialogue
 from supervision import _gone
 from workspace import check_state_location, repo_root, snapshot, state_root, write_json
 
@@ -70,8 +71,6 @@ def call(path, work, *, opening=False, summary=False):
 
 
 def consensus(folder, data):
-    import dialogue
-
     yield row(
         folder / "run.json",
         "Design question" if data["mode"] == "design" else "Diagnosis question",
@@ -101,7 +100,7 @@ def consensus(folder, data):
             context="" if turn["accept"] else "Position",
         )
     # A peer can accept a proposal one turn before the run reaches agreement.
-    view = dialogue._view(folder, turns=turns)
+    view = dialogue._view(folder)
     if view["status"] == "confirmed":
         yield row(
             folder / view["proposal"],
@@ -127,59 +126,54 @@ def consensus(folder, data):
         )
 
 
+FAILED = {"FAIL", "BLOCKED"}
+
+
 def evidence(folder, data):
     path = folder / "state.json"
     latest = {item["id"]: index for index, item in enumerate(data["attempts"], 1)}
     for index, item in enumerate(data["attempts"], 1):
-        log = folder / item["log"]
         claim = item["id"]
+        work = f"Check {index} · {claim}"
+        inspect = f"Inspect {claim}" if latest[claim] == index else ""
+        log = folder / item["log"]
         detail = f"{item['status']} · {data['claims'][claim]['expect']}"
         if item.get("reason"):
             detail += " · " + item["reason"]
         yield row(
             log if log.exists() else path,
-            f"Check {index} · {claim}",
+            work,
             detail,
             at=item.get("finished", item["started"]),
-            attention=f"Inspect {claim}"
-            if item["status"] in {"FAIL", "BLOCKED"} and latest[claim] == index
-            else "",
+            attention=inspect if item["status"] in FAILED else "",
         )
+        # A cancelled coordinator leaves the attempt PENDING after its supervisor records the outcome.
         process = log.with_name(log.name + ".process.json")
         if item["status"] == "PENDING" and process.exists():
             worker = read(process)
-            detail = worker.get("reason") or f"Last recorded {worker['status']}"
             yield row(
                 process,
-                f"Check {index} · {claim}",
-                detail,
-                attention=f"Inspect {claim}"
-                if latest[claim] == index and worker["status"] in {"BLOCKED", "FAIL"}
-                else "",
+                work,
+                worker.get("reason") or f"Last recorded {worker['status']}",
+                attention=inspect if worker["status"] in FAILED else "",
             )
     for index, item in enumerate(data["reviews"], 1):
-        report = folder / item["report"] if item.get("report") else path
-        detail = item.get("reason") or (
-            excerpt(report.read_text())
-            if report != path and report.exists()
-            else ", ".join(data["paths"]) or "full checkout"
-        )
         if item.get("call"):
             yield from call(folder / item["call"] / "receipt.json", f"Reviewer {index}")
+        report = folder / item["report"] if item.get("report") else None
+        source = report if report and report.exists() else path
+        detail = item.get("reason") or (
+            excerpt(report.read_text())
+            if source is report
+            else ", ".join(data["paths"]) or "full checkout"
+        )
         yield row(
-            report if report.exists() else path,
+            source,
             f"Review {index} · {item['status']}",
             detail,
-            at=item.get(
-                "finished",
-                item.get(
-                    "started",
-                    report.stat().st_mtime if report.exists() else path.stat().st_mtime,
-                ),
-            ),
+            at=item.get("finished", item.get("started")),
             attention="Inspect the review"
-            if index == len(data["reviews"])
-            and item["status"] in {"FINDINGS", "BLOCKED"}
+            if index == len(data["reviews"]) and item["status"] in {"FINDINGS", "BLOCKED"}
             else "",
         )
 
@@ -262,7 +256,8 @@ def link(name, kind, folder):
 
 
 def source_path(kind, run):
-    if str(uuid.UUID(run)) != run and uuid.UUID(run).hex != run:
+    parsed = uuid.UUID(run)
+    if run not in {str(parsed), parsed.hex}:
         raise ValueError("Expected a Factory run ID")
     return state_root() / SOURCES[kind][0] / run
 
@@ -285,7 +280,7 @@ def entries(path, data, verify):
             work=note["work"],
             detail=f"Coordinator · {note['detail']} ({freshness})",
             evidence=note["evidence"],
-            attention=note["attention"] if note == data["notes"][-1] else "",
+            attention=note["attention"] if note is data["notes"][-1] else "",
         )
     for kind, run in data["runs"]:
         folder = source_path(kind, run)
@@ -306,7 +301,7 @@ def stamp(seconds):
     return datetime.fromtimestamp(seconds).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
 
 
-def render(rows, history):
+def render(rows, changes):
     last = rows[-1]
     print(f"Last observation · {brief(last['work'])} · {brief(last['detail'])}")
     print(
@@ -322,49 +317,51 @@ def render(rows, history):
     for label, r in context.items():
         print(f"{label} · {brief(r['work'])} · {brief(r['detail'])}")
     print("Changes")
-    for r in history:
+    for r in changes:
         print(
             f"  {stamp(r['at'])}  {brief(r['work'])} · {brief(r['detail'])}\n    {brief(r['evidence'], 1024)}"
         )
     print(flush=True)
 
 
-def handle(args):
-    root = state_root() / "deliveries"
-    action = args.delivery_action
-    if action == "open":
-        repo = repo_root(args.repo)
-        check_state_location(repo)
-        folder = folder_for(uuid.uuid4().hex)
-        folder.mkdir(mode=0o700, parents=True)
-        write_json(
-            folder / "delivery.json",
+def open_delivery(args):
+    repo = repo_root(args.repo)
+    check_state_location(repo)
+    folder = folder_for(uuid.uuid4().hex)
+    folder.mkdir(mode=0o700, parents=True)
+    write_json(
+        folder / "delivery.json",
+        dict(task=args.task, repo=str(repo), started=time.time(), runs=[], notes=[]),
+    )
+    print(folder.name)
+    return 0
+
+
+def note(args):
+    def append(data):
+        data["notes"].append(
             dict(
-                task=args.task, repo=str(repo), started=time.time(), runs=[], notes=[]
-            ),
-        )
-        print(folder.name)
-        return 0
-    if action == "note":
-
-        def append(data):
-            data["notes"].append(
-                dict(
-                    work=args.work,
-                    detail=args.detail,
-                    evidence=args.evidence,
-                    attention=args.attention,
-                    at=time.time(),
-                    subject=snapshot(data["repo"]),
-                )
+                work=args.work,
+                detail=args.detail,
+                evidence=args.evidence,
+                attention=args.attention,
+                at=time.time(),
+                subject=snapshot(data["repo"]),
             )
+        )
 
-        mutate(args.id, append)
-        return 0
-    if action == "link":
-        link(args.id, args.kind, source_path(args.kind, args.run))
-        return 0
+    mutate(args.id, append)
+    return 0
+
+
+def link_run(args):
+    link(args.id, args.kind, source_path(args.kind, args.run))
+    return 0
+
+
+def status(args):
     if not args.id:
+        root = state_root() / "deliveries"
         print(f"Deliveries in {root}")
         for path in sorted(
             root.glob("*/delivery.json"), key=lambda p: p.stat().st_mtime, reverse=True
@@ -372,25 +369,23 @@ def handle(args):
             data = read(path)
             print(f"{path.parent.name}  {brief(data['task'])}  {brief(data['repo'])}")
         return 0
-    if args.since and args.history:
-        raise ValueError("Choose --since or --history")
     since = datetime.fromisoformat(args.since).timestamp() if args.since else None
     path = folder_for(args.id) / "delivery.json"
-    previous = []
+    previous = None
     try:
         while True:
             data = read(path)
             rows = sorted(entries(path, data, not args.follow), key=lambda r: r["at"])
-            if not previous:
+            if previous is None:
                 print(f"{brief(data['task'])} · {brief(data['repo'])}")
-            if rows != previous:
-                changes = [r for r in rows if r not in previous] if previous else rows
-                if not previous:
-                    if since is not None:
-                        changes = [r for r in changes if r["at"] >= since]
-                    elif not args.history:
-                        changes = changes[-4:]
+                changes = rows
+                if since is not None:
+                    changes = [r for r in rows if r["at"] >= since]
+                elif not args.history:
+                    changes = rows[-4:]
                 render(rows, changes)
+            elif rows != previous:
+                render(rows, [r for r in rows if r not in previous])
             if not args.follow:
                 break
             previous = rows
@@ -413,35 +408,37 @@ def register(sub):
     start = actions.add_parser("open", help="Create a local delivery and print its ID")
     start.add_argument("--repo", default=".")
     start.add_argument("--task", required=True)
-    note = actions.add_parser(
+    start.set_defaults(func=open_delivery)
+    record = actions.add_parser(
         "note", help="Record a coordinator observation and its source"
     )
-    note.add_argument("id")
+    record.add_argument("id")
     for key in ("work", "detail", "evidence"):
-        note.add_argument("--" + key, required=True)
-    note.add_argument("--attention", default="")
+        record.add_argument("--" + key, required=True)
+    record.add_argument("--attention", default="")
+    record.set_defaults(func=note)
     attach = actions.add_parser(
         "link", help="Attach an existing run from this worktree"
     )
     attach.add_argument("id")
     attach.add_argument("kind", choices=SOURCES)
     attach.add_argument("run")
-    status = actions.add_parser(
-        "status", help="List deliveries or show recorded progress"
-    )
-    status.add_argument("id", nargs="?")
-    status.add_argument(
+    attach.set_defaults(func=link_run)
+    view = actions.add_parser("status", help="List deliveries or show recorded progress")
+    view.add_argument("id", nargs="?")
+    window = view.add_mutually_exclusive_group()
+    window.add_argument(
         "--since", help="Show changes since an ISO date/time (local time by default)"
     )
-    status.add_argument(
-        "--follow", action="store_true", help="Print new observations until interrupted"
-    )
-    status.add_argument(
+    window.add_argument(
         "--history", action="store_true", help="Show all recorded changes"
     )
-    status.add_argument(
+    view.add_argument(
+        "--follow", action="store_true", help="Print new observations until interrupted"
+    )
+    view.add_argument(
         "--unlinked",
         action="store_true",
         help="Also list candidate runs from this worktree",
     )
-    p.set_defaults(func=handle)
+    view.set_defaults(func=status)

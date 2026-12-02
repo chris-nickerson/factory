@@ -170,10 +170,9 @@ def _next_accept(turns):
     return last["id"] if last["status"] == "RESOLUTION_PROPOSED" else None
 
 
-def _view(directory, message=None, *, turns=None):
+def _view(directory, message=None):
     meta = _load(directory / "run.json")
-    if turns is None:
-        turns = _turns(directory)
+    turns = _turns(directory)
     result = {
         "run": directory.name,
         "mode": meta["mode"],
@@ -471,7 +470,7 @@ def handle(args):
                 "exchanges": args.exchanges,
             },
         )
-        delivery.link(getattr(args, "delivery", None), "consensus", directory)
+        delivery.link(args.delivery, "consensus", directory)
         print(f"Consensus run {directory.name}", file=sys.stderr, flush=True)
     else:
         directory = _run_dir(args.run)

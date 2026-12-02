@@ -163,7 +163,7 @@ def start(args):
             reviews=[],
         )
         write_json(folder / "state.json", data)
-    delivery.link(getattr(args, "delivery", None), "checks", folder)
+    delivery.link(args.delivery, "checks", folder)
     return dict(
         run=run,
         repo=str(repo),
@@ -430,8 +430,14 @@ def review(args):
                 raise ValueError("Give the reviewer's model once, in --reviewer.")
             spec = f"{harness or ''}:{args.model}"
         output = folder / f"review-{uuid.uuid4().hex}"
-        receipt = dict(subject=subject, base=base, paths=paths, status="PENDING",
-                       started=time.time(), call=output.name)
+        receipt = dict(
+            subject=subject,
+            base=base,
+            paths=paths,
+            status="PENDING",
+            started=time.time(),
+            call=output.name,
+        )
         data["reviews"].append(receipt)
         write_json(folder / "state.json", data)
         try:

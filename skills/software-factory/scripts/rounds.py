@@ -652,7 +652,7 @@ def handle(args):
                 apply_resume_options(run, folder, args, repo)
             else:
                 folder, run = create_run(args, repo)
-            delivery.link(getattr(args, "delivery", None), "simplify", folder)
+            delivery.link(args.delivery, "simplify", folder)
             blocker = folder / "blocker.json"
             blocker.unlink(missing_ok=True)
             try:
