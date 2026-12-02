@@ -121,17 +121,18 @@
   pre span:has(> :target) { outline: 1px solid #ecd39a; outline-offset: 2px; }
   footer { border-top: 1px solid var(--line); padding-block: 1rem 2rem; overflow-wrap: anywhere; color: var(--muted); font-size: .83rem; }
   footer code { font-family: var(--mono); }
-  footer > p { margin-top: .7rem; }
   @media (max-width: 55rem) {
     html { scroll-padding-top: 4.1rem; }
     .reading { display: block; }
     .rail { top: 0; z-index: 2; margin: 0; border-bottom: 1px solid var(--line); background: var(--paper); }
     .rail p { display: none; }
-    .rail ul { display: flex; overflow-x: auto; white-space: nowrap; }
+    .rail ul { display: flex; flex-wrap: wrap; }
     .rail li { border-left: 0; }
-    .rail a { padding: .7rem .55rem; }
+    .rail a { padding: .5rem .55rem; }
+    .rail a:focus-visible { outline-offset: -2px; }
   }
   @media (max-width: 41rem) {
+    html { scroll-padding-top: 6rem; }
     .intro, .map-body, .comparison { grid-template-columns: 1fr; }
     .intro { gap: 1.35rem; }
     .comparison div + div { border-left: 0; border-top: 1px solid var(--line); }
@@ -146,7 +147,7 @@
 </style>
 </head>
 <body>
-<a class="skip" href="#example">Skip to the walkthrough</a>
+<a class="skip" href="#example">Skip to the example</a>
 <header class="masthead" id="top">
   <div class="wrap">
     <div class="brand">Software Factory <span>Diff walkthrough</span></div>
@@ -209,18 +210,16 @@
     </section>
     <section id="diff">
       <h2>Full captured diff</h2>
-      <p class="diff-count">$file_count changed files. Open a file to inspect its diff.</p>
+      <p class="diff-count">Open a file to inspect its diff.</p>
       $extra
       $files
     </section>
   </main>
 </div>
 <footer><div class="wrap">
-  <details><summary>Capture details</summary>
-    <p>Compared revisions <code>$revision</code></p>
-    <p>Capture <code>$capture_id</code> · $omitted untracked files excluded</p>
-    <p>The agent wrote the explanation. Factory checked the source links against the captured diff.</p>
-  </details>
+  <p>Compared revisions <code>$revision</code></p>
+  <p>Capture <code>$capture_id</code> · $omitted untracked files excluded</p>
+  <p>The agent wrote the explanation. Factory checked the source links against the captured diff.</p>
   <p><a href="#top">Back to top</a></p>
 </div></footer>
 </body>
