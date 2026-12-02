@@ -14,7 +14,7 @@ factory walkthrough capture --repo . --base origin/main --head pr-branch
 
 The first command captures the net diff from `HEAD` to the working tree, including staged and unstaged changes that survive in that net diff. The second uses another base and can include commits plus local repairs. For a commit or PR, use local Git refs for both sides. Factory captures their merge base to the supplied head, independent of local edits. Use the PR's actual base branch, including the parent branch for a stacked PR. Establish the intended refs before capture.
 
-Repeat `--path` to narrow a large comparison to literal checkout-relative paths. Working-tree capture lists excluded untracked files in its private receipt. Include an intended new file with `--include-untracked path/to/file`; repeat for more files. Ignored and unselected untracked contents stay out of the page. Working-tree capture disables external Git content filters. To see the committed result of a filter such as Git LFS, use a commit comparison. Full review still uses its own staged and unstaged comparisons.
+Repeat `--path` to narrow a large comparison to literal checkout-relative paths. Working-tree capture lists excluded untracked files in its private receipt. Include an intended new file with `--include-untracked path/to/file`; repeat for more files. Ignored and unselected untracked contents stay out of the page. Working-tree capture disables external Git content filters. If Git rechecks a filtered file, it can report a difference between its checked-out content and its committed form. Use a commit comparison to see the committed output of a filter such as Git LFS. Full review still uses its own staged and unstaged comparisons.
 
 Read the capture at the receipt's `capture` path. Its `files` contain Git metadata and `hunks`, with an ID and the actual patch for each entry. Binary, rename-only and mode-only entries have IDs too. The receipt's `id` binds the guide to that comparison. If the user needs a different revision or additional files, capture it and check the guide against the new inventory.
 
@@ -62,7 +62,7 @@ factory walkthrough render --capture "$capture_file" --guide "$guide_file"
 factory walkthrough render --capture "$capture_file" --guide "$guide_file" --output /path/to/new-file.html
 ```
 
-The receipt's `html` field is the finished file. It opens offline with the captured diff and the answer reveal. Use an existing parent directory for exports. Factory refuses to replace an existing file or write an export into the source checkout unless Git ignores that destination. This keeps walkthrough output out of Factory's source fingerprints.
+The receipt's `html` field is the finished file. It opens offline with the captured diff and the answer reveal. Use an existing parent directory for exports. Factory refuses to replace an existing file or write an export into the source checkout unless Git ignores that destination. An in-checkout export stages its temporary file in Git’s metadata directory, on the same volume as the destination. This keeps walkthrough output out of Factory’s source fingerprints.
 
 Managed captures and pages live under `walkthroughs/` in Factory's state directory. They can contain private source and are kept until deleted. Export or copy the HTML to keep it independently of the capture. The renderer needs no network, and the file can be opened after the checkout is removed.
 

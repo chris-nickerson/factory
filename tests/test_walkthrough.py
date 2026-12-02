@@ -17,6 +17,10 @@ class WalkthroughTests(unittest.TestCase):
         self.repo = self.root / "repo"
         self.repo.mkdir()
         self.state = self.root / "state"
+        self.env = {
+            **os.environ, "FACTORY_STATE_DIR": str(self.state),
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        }
         self.git("init", "-q")
         self.git("config", "user.name", "Factory test")
         self.git("config", "user.email", "factory@example.test")
@@ -32,13 +36,13 @@ class WalkthroughTests(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.run(
-            ["git", "-C", self.repo, *args], capture_output=True, text=True, check=True,
+            ["git", "-C", self.repo, *args], capture_output=True, text=True, check=True, env=self.env,
         ).stdout
 
     def command(self, *args, code=0):
         result = subprocess.run(
             [CLI, *args], cwd=self.repo, text=True, capture_output=True,
-            env={**os.environ, "FACTORY_STATE_DIR": str(self.state)},
+            env=self.env,
         )
         self.assertEqual(result.returncode, code, result.stderr)
         return json.loads(result.stdout if code == 0 else result.stderr)
@@ -128,6 +132,12 @@ class WalkthroughTests(unittest.TestCase):
         self.render(captured, plan)
         forbidden = self.repo / "walkthrough.html"
         self.assertIn("Git-ignored", self.render(captured, plan, "--output", forbidden, code=2)["error"])
+        alias = self.repo.with_name(self.repo.name.upper())
+        if alias.is_dir():
+            self.assertIn(
+                "Git-ignored",
+                self.render(captured, plan, "--output", alias / forbidden.name, code=2)["error"],
+            )
         self.assertFalse(forbidden.exists())
         ignored = self.repo / "ignored.html"
         self.render(captured, plan, "--output", ignored)
@@ -189,4 +199,14 @@ class WalkthroughTests(unittest.TestCase):
         source = Path(self.render(captured, self.plan(captured))["html"]).read_text()
         self.assertIn("page = 2", source)
         self.assertIn("page = 3", source)
+        self.assertFalse((self.repo / ".git/filter-ran").exists())
+
+    def test_unrepresentable_filter_override_refuses_working_capture(self):
+        (self.repo / ".gitattributes").write_text("*.py filter=a=b\n")
+        self.git("add", ".gitattributes")
+        self.git("commit", "-qm", "Declare a content filter")
+        self.git("config", "filter.a=b.clean", "tee .git/filter-ran")
+        (self.repo / "edit.py").write_text("page = 2\n")
+        error = self.command("walkthrough", "capture", code=2)["error"]
+        self.assertIn("Cannot disable Git config key", error)
         self.assertFalse((self.repo / ".git/filter-ran").exists())

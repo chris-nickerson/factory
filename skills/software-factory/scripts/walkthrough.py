@@ -10,7 +10,7 @@ from string import Template
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
-from workspace import check_state_location, ensure_visible_index, git, repo_root, state_root, workspace_lock
+from workspace import ensure_visible_index, git, repo_root, state_root, workspace_lock
 
 
 MAX_CAPTURE_BYTES = 12 * 1024 * 1024
@@ -100,6 +100,8 @@ def disabled_filters(repo):
     flags = []
     for entry in sorted(set(result.stdout.split(b"\0")) - {b""}):
         key = os.fsdecode(entry)
+        if "=" in key:
+            raise ValueError(f"Cannot disable Git config key {key!r}. Use a commit comparison.")
         value = "false" if key.endswith(".required") else ""
         flags.extend(("-c", f"{key}={value}"))
     return flags
@@ -119,17 +121,33 @@ def digest(capture):
     return hashlib.sha256(json_bytes(capture)).hexdigest()
 
 
-def managed_directory(repo):
-    check_state_location(repo)
-    directory = state_root() / "walkthroughs"
+def checkout_relative(path, repo):
+    if path.is_relative_to(repo):
+        return path.relative_to(repo)
+    if repo.is_dir():
+        for ancestor in (path, *path.parents):
+            if ancestor.is_dir() and ancestor.samefile(repo):
+                return path.relative_to(ancestor)
+    return None
+
+
+def walkthrough_state(repo):
+    state = state_root()
+    if checkout_relative(state, repo) is not None:
+        raise ValueError("Factory walkthrough storage must be outside the source checkout.")
+    return state
+
+
+def managed_file(repo, name):
+    directory = walkthrough_state(repo) / "walkthroughs"
     if directory.is_symlink():
-        raise ValueError("Factory walkthrough storage needs a directory, not a symbolic link.")
+        raise ValueError("Use a real directory for managed walkthrough storage.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return directory
+    return directory / name
 
 
-def write_new(path, data):
-    with NamedTemporaryFile(dir=path.parent) as temporary:
+def write_new(path, data, *, temporary_directory=None):
+    with NamedTemporaryFile(dir=temporary_directory or path.parent) as temporary:
         temporary.write(data)
         temporary.flush()
         try:
@@ -140,12 +158,18 @@ def write_new(path, data):
 
 def capture(args):
     repo = repo_root(args.repo)
+    walkthrough_state(repo)
     base = commit(repo, args.base or "HEAD")
     if args.head:
         if args.include_untracked:
             raise ValueError("--include-untracked applies only to working-tree captures.")
         head = commit(repo, args.head)
-        merge_base = read_git(repo, "merge-base", base, head).stdout.decode().strip()
+        result = read_git(repo, "merge-base", base, head, check=False)
+        if result.returncode == 1:
+            raise ValueError("The base and head have no common Git ancestor.")
+        if result.returncode:
+            raise ValueError(os.fsdecode(result.stderr).strip() or "Git could not find the merge base.")
+        merge_base = result.stdout.decode().strip()
         files, omitted = diff_files(repo, [merge_base, head], args.path), []
     else:
         head, merge_base = None, base
@@ -170,7 +194,7 @@ def capture(args):
     data = json_bytes(result)
     if len(data) > MAX_CAPTURE_BYTES:
         raise ValueError("The diff is too large for one walkthrough. Narrow it with --path.")
-    path = managed_directory(repo) / f"capture-{uuid4().hex}.json"
+    path = managed_file(repo, f"capture-{uuid4().hex}.json")
     write_new(path, data)
     return dict(capture=str(path), id=result["id"], files=len(files), omitted_untracked=omitted), 0
 
@@ -325,18 +349,29 @@ def render(args):
     if guide.get("capture") != capture_id:
         raise ValueError("The guide belongs to a different capture. Use that capture or rewrite the guide.")
     repo = Path(saved["repo"])
+    data = document(saved, guide).encode("utf-8")
     if args.output:
         requested = Path(args.output).expanduser()
         path = requested.parent.resolve(strict=True) / requested.name
-        if path.is_relative_to(repo):
-            relative = "./" + path.relative_to(repo).as_posix()
-            result = git(repo, "-c", "core.fsmonitor=false", "check-ignore", "-q", "--", relative, check=False)
-            if result.returncode or relative.startswith("./.git/"):
-                raise ValueError("Export outside the source checkout or to a Git-ignored destination.")
+        export(repo, path, data)
     else:
-        path = managed_directory(repo) / f"walkthrough-{uuid4().hex}.html"
-    write_new(path, document(saved, guide).encode("utf-8"))
+        path = managed_file(repo, f"walkthrough-{uuid4().hex}.html")
+        write_new(path, data)
     return dict(html=str(path), capture=capture_id), 0
+
+
+def export(repo, path, data):
+    relative = checkout_relative(path, repo)
+    if relative is None:
+        write_new(path, data)
+        return
+    walkthrough_state(repo)
+    with workspace_lock(repo):
+        result = git(repo, "-c", "core.fsmonitor=false", "check-ignore", "-q", "--", "./" + relative.as_posix(), check=False)
+        if result.returncode or relative == Path(".") or relative.parts[0].lower() == ".git":
+            raise ValueError("Export outside the source checkout or to a Git-ignored destination.")
+        git_directory = read_git(repo, "rev-parse", "--absolute-git-dir").stdout
+        write_new(path, data, temporary_directory=Path(os.fsdecode(git_directory.rstrip(b"\n"))))
 
 
 def register(subparsers):
