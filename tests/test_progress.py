@@ -80,6 +80,10 @@ class DeliveryTests(unittest.TestCase):
             str(contract),
         )
         self.assertIn("subject matches", self.view())
+        pipe = self.repo / "pipe"
+        os.mkfifo(pipe)
+        self.assertIn("subject unchecked", self.view())
+        pipe.unlink()
         (self.repo / "result").touch()
         self.cli("check", run)
         history = self.view("--history")
@@ -143,6 +147,17 @@ class DeliveryTests(unittest.TestCase):
                 )
             )
 
+        retry = folder / "opening-a/attempt-0002/call/receipt.json"
+        record = json.loads(retry.read_text())
+        record["coordinator_pid"] = 2**30
+        retry.write_text(json.dumps(record))
+        self.assertIn("Attention · Inspect the interrupted call", self.view())
+        replacement = folder / "opening-a/attempt-0003/call/receipt.json"
+        replacement.parent.mkdir(parents=True)
+        replacement.write_text(
+            json.dumps(dict(status="success", provider="codex", text="Try a rename."))
+        )
+        self.assertIn("Attention · No action recorded", self.view())
         turn(
             1,
             "a",

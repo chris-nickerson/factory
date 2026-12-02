@@ -3,6 +3,7 @@
 import fcntl
 import json
 import re
+import subprocess
 import time
 import uuid
 from datetime import datetime
@@ -41,7 +42,7 @@ def row(path, work, detail, *, at=None, attention="", context=""):
     )
 
 
-def call(path, work, *, opening=False, summary=False):
+def call(path, work, *, active, opening=False, summary=False):
     if path.exists():
         record = read(path)
         status = record["status"]
@@ -53,7 +54,8 @@ def call(path, work, *, opening=False, summary=False):
         attention = ""
         if status in {"starting", "running"} and _gone(record.get("coordinator_pid")):
             detail = "Coordinator gone · termination unconfirmed"
-            attention = "Inspect the interrupted call"
+            if active:
+                attention = "Inspect the interrupted call"
         error = record.get("error", "")
         yield row(
             path,
@@ -77,14 +79,23 @@ def consensus(folder, data):
         data["task"],
         context="Question",
     )
-    for receipt in folder.glob("*/attempt-*/call/receipt.json"):
-        attempt = receipt.parents[1]
-        yield from call(
-            receipt,
-            f"{attempt.parent.name} · {attempt.name}",
-            opening=attempt.parent.name.startswith("opening-"),
-        )
     turns = dialogue._turns(folder)
+    for step in sorted(folder.iterdir()):
+        receipts = (
+            sorted(step.glob("attempt-*/call/receipt.json")) if step.is_dir() else []
+        )
+        for receipt in receipts:
+            opening = step.name.startswith("opening-")
+            number = step.name.rsplit("-", 1)[-1]
+            pending = (
+                not turns if opening else number.isdigit() and int(number) > len(turns)
+            )
+            yield from call(
+                receipt,
+                f"{step.name} · {receipt.parents[1].name}",
+                active=pending and receipt == receipts[-1],
+                opening=opening,
+            )
     for turn in turns:
         path = folder / turn["id"]
         if turn["accept"]:
@@ -159,7 +170,11 @@ def evidence(folder, data):
             )
     for index, item in enumerate(data["reviews"], 1):
         if item.get("call"):
-            yield from call(folder / item["call"] / "receipt.json", f"Reviewer {index}")
+            yield from call(
+                folder / item["call"] / "receipt.json",
+                f"Reviewer {index}",
+                active=index == len(data["reviews"]) and item["status"] == "PENDING",
+            )
         report = folder / item["report"] if item.get("report") else None
         source = report if report and report.exists() else path
         detail = item.get("reason") or (
@@ -188,6 +203,10 @@ def simplification(folder, data):
             yield from call(
                 receipt,
                 f"{work} · {entry['kind']} · {entry['name']}",
+                active=item is data["rounds"][-1]
+                and item["phase"] == "calling"
+                and entry is item["calls"][-1]
+                and data["status"] == "active",
                 summary=entry["kind"] != "assess",
             )
         for attempt in item.get("check_history", []):
@@ -286,7 +305,10 @@ def entries(path, data, verify):
     yield row(path, "Delivery opened", data["task"], at=data["started"])
     subject = None
     if verify and data["notes"] and Path(data["repo"]).is_dir():
-        subject = snapshot(data["repo"])
+        try:
+            subject = snapshot(data["repo"])
+        except (ValueError, OSError, subprocess.CalledProcessError):
+            pass
     for note in data["notes"]:
         freshness = (
             "subject unchecked"
