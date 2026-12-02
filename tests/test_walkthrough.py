@@ -1,12 +1,20 @@
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
 
 
 CLI = Path(__file__).resolve().parents[1] / "factory"
+
+
+def visible(page):
+    """Page text without markup, so word-level highlights do not split the source lines being checked."""
+    return re.sub(r"<[^>]+>", "", page)
 
 
 class WalkthroughTests(unittest.TestCase):
@@ -50,12 +58,13 @@ class WalkthroughTests(unittest.TestCase):
     def capture(self, *args):
         return self.command("walkthrough", "capture", *args)
 
-    def plan(self, captured, ref="change-1"):
+    def plan(self, captured, ref="change-1", **extra):
         guide = dict(
             capture=captured["id"], title="Resume an export", summary="A <script> stays text.",
             example=dict(scenario="A retry", before="Page 1", after="Page 2", basis="Source trace"),
             steps=[dict(title="Find the page", explanation="Read the checkpoint.", references=[ref])],
             prediction=dict(question="What if there is no checkpoint?", answer="Start at page one.", references=["change-1"]),
+            **extra,
         )
         path = self.root / "guide.json"
         path.write_text(json.dumps(guide))
@@ -93,13 +102,15 @@ class WalkthroughTests(unittest.TestCase):
         plan = self.plan(captured)
         page = Path(self.render(captured, plan)["html"])
         source = page.read_text()
-        for expected in (
-            "page = 3", "chosen&lt;&amp;.txt", "&lt;script&gt;frozen&lt;/script&gt;",
-            'Diff entries linked by the guide</dt><dd>1 of 2', 'href="#change-1"', 'id="change-1"',
-        ):
+        text = visible(source)
+        for expected in ("page = 3", "chosen&lt;&amp;.txt", "&lt;script&gt;frozen&lt;/script&gt;"):
+            self.assertIn(expected, text)
+        for expected in ("<dd>1 of 2 changes</dd>", 'href="#change-1"', 'id="change-1"'):
             self.assertIn(expected, source)
-        for unwanted in ("page = 4", "staged only", "excluded private", "excluded ignored", "<script>"):
-            self.assertNotIn(unwanted, source)
+        for unwanted in ("page = 4", "staged only", "excluded private", "excluded ignored"):
+            self.assertNotIn(unwanted, text)
+        self.assertNotIn("<script>frozen", source)
+        self.assertEqual(source.count("<script"), 1)
         self.assertEqual(page.stat().st_mode & 0o777, 0o600)
         self.assertEqual(Path(captured["capture"]).stat().st_mode & 0o777, 0o600)
         error = self.render(pinned, plan, code=2)
@@ -122,7 +133,7 @@ class WalkthroughTests(unittest.TestCase):
         self.assertIn("Unknown source reference", self.render(captured, unknown, code=2)["error"])
         valid = self.plan(captured, {"id": deleted, "side": "old", "start": 1, "end": 1})
         page = Path(self.render(captured, valid)["html"]).read_text()
-        self.assertIn("drop.txt:1–1 (old)", page)
+        self.assertIn("line 1 before the change", page)
         self.assertIn(f'href="#{deleted}-old-1"', page)
         self.assertIn(f'id="{deleted}-old-1"', page)
         self.assertIn("old.txt → new.txt", page)
@@ -189,7 +200,7 @@ class WalkthroughTests(unittest.TestCase):
         snapshot = json.loads(Path(captured["capture"]).read_text())
         self.assertEqual(snapshot["compared_base"], self.base)
         self.assertNotEqual(snapshot["base"], snapshot["compared_base"])
-        source = Path(self.render(captured, self.plan(captured))["html"]).read_text()
+        source = visible(Path(self.render(captured, self.plan(captured))["html"]).read_text())
         self.assertIn("page = 1", source)
         self.assertIn("page = 2", source)
         self.assertNotIn("page = 3", source)
@@ -203,7 +214,7 @@ class WalkthroughTests(unittest.TestCase):
         (self.repo / "edit.py").write_text("page = 2\n")
         (self.repo / "new.py").write_text("page = 3\n")
         captured = self.capture("--include-untracked", "new.py")
-        source = Path(self.render(captured, self.plan(captured))["html"]).read_text()
+        source = visible(Path(self.render(captured, self.plan(captured))["html"]).read_text())
         self.assertIn("page = 2", source)
         self.assertIn("page = 3", source)
         self.assertFalse((self.repo / ".git/filter-ran").exists())
@@ -228,12 +239,50 @@ class WalkthroughTests(unittest.TestCase):
         plan = self.plan(captured, {"id": "change-3", "side": "new", "start": 30, "end": 32})
         page = Path(self.render(captured, plan)["html"]).read_text()
         self.assertIn("41 lines added, 2 lines removed", page)
-        self.assertIn('Diff entries linked by the guide</dt><dd>2 of 3', page)
-        self.assertIn('1 entry outside the guide', page)
-        self.assertIn('<a href="#file-2-content"><code>edit.py</code></a> <span>0 of 1 linked</span>', page)
-        self.assertIn('<a href="#step-1">Find the page</a>', page)
-        excerpt = page.split('<details class="excerpt">', 1)[1].split("</details>", 1)[0]
-        self.assertIn("+Example row 30", excerpt)
+        self.assertIn("<dd>2 of 3 changes</dd>", page)
+        self.assertIn("1 change the walkthrough does not explain", page)
+        edit_row = next(row for row in page.split("<tr") if "<b>edit.py</b>" in row)
+        self.assertIn("0 of 1 explained", edit_row)
+        self.assertIn('href="#file-2"', edit_row)
+        self.assertIn('href="#step-1"', page)
+        excerpt = page.split('<figure class="panel', 1)[1].split("</figure>", 1)[0]
+        self.assertIn("Example row 30", visible(excerpt))
         self.assertIn('href="#change-3-new-30"', excerpt)
-        self.assertNotIn("+Example row 40", excerpt)
-        self.assertIn("+Example row 40", page)
+        self.assertNotIn("Example row 40", visible(excerpt))
+        self.assertIn("Example row 40", visible(page))
+
+    def test_guide_context_terms_and_implications_reach_the_page(self):
+        (self.repo / "edit.py").write_text("def resume(page):\n    return page + 1\n")
+        self.git("commit", "-qam", "Resume")
+        (self.repo / "edit.py").write_text("def resume(page):\n    return page + 2\n")
+        captured = self.capture()
+        plan = self.plan(
+            captured, {"id": "change-1", "side": "new", "start": 2, "end": 2},
+            context="The exporter writes one page per request.",
+            terms=[dict(term="checkpoint", meaning="The <saved> next page.")],
+            implications=[dict(title="Retries skip ahead", explanation="A `resume` call moves two pages.", references=["change-1"])],
+        )
+        guide = json.loads(plan.read_text())
+        guide["steps"][0]["example"] = "The checkpoint says page 2."
+        plan.write_text(json.dumps(guide))
+        page = Path(self.render(captured, plan)["html"]).read_text()
+        self.assertIn("The exporter writes one page per request.", page)
+        note = page.split('class="in-example"', 1)[1].split("</div>", 1)[0]
+        self.assertIn('class="term"', note)
+        self.assertIn("The &lt;saved&gt; next page.", note)
+        self.assertIn("says page 2.", note)
+        self.assertIn("<code>resume</code>", page)
+        self.assertIn("<code>resume()</code>", page)
+        self.assertIn('id="implication-1"', page)
+        self.assertIn('href="#implication-1"', page)
+        self.assertIn('<span class="del">1</span>', page)
+        self.assertIn('<span class="ins">2</span>', page)
+        script = page.split("<script>", 1)[1].split("</script>", 1)[0]
+        pinned = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        self.assertIn(f"script-src 'sha256-{pinned}'", page)
+        guide["implications"][0]["references"] = ["change-9"]
+        plan.write_text(json.dumps(guide))
+        self.assertIn("Unknown source reference", self.render(captured, plan, code=2)["error"])
+        guide["terms"] = "checkpoint"
+        plan.write_text(json.dumps(guide))
+        self.assertIn("Expected a list", self.render(captured, plan, code=2)["error"])
