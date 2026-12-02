@@ -152,6 +152,9 @@ class DeliveryTests(unittest.TestCase):
         record["coordinator_pid"] = 2**30
         retry.write_text(json.dumps(record))
         self.assertIn("Attention · Inspect the interrupted call", self.view())
+        record.update(status="failed", error="Command interrupted by its coordinator")
+        retry.write_text(json.dumps(record))
+        self.assertIn("Attention · Inspect the failed call", self.view())
         replacement = folder / "opening-a/attempt-0003/call/receipt.json"
         replacement.parent.mkdir(parents=True)
         replacement.write_text(

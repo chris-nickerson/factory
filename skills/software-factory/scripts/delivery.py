@@ -56,6 +56,8 @@ def call(path, work, *, active, opening=False, summary=False):
             detail = "Coordinator gone · termination unconfirmed"
             if active:
                 attention = "Inspect the interrupted call"
+        if active and status == "failed":
+            attention = "Inspect the failed call before resuming"
         error = record.get("error", "")
         yield row(
             path,
@@ -223,13 +225,20 @@ def simplification(folder, data):
                 for attempt in item.get("check_history", [])
                 for check in attempt["checks"]
             }
-            for receipt in folder.glob(f"r{item['number']}-*-check-*.log.process.json"):
+            receipts = sorted(
+                folder.glob(f"r{item['number']}-*-check-*.log.process.json"),
+                key=lambda path: path.stat().st_mtime,
+            )
+            for receipt in receipts:
                 if receipt.name.removesuffix(".process.json") not in recorded:
                     worker = read(receipt)
                     yield row(
                         receipt,
                         work,
-                        f"Last recorded {worker['status']} · {' '.join(worker['argv'])}",
+                        f"Last recorded {worker['status']} · {' '.join(worker['argv'])} {worker.get('reason', '')}".strip(),
+                        attention="Inspect the stopped check before resuming"
+                        if worker["status"] in FAILED and receipt == receipts[-1]
+                        else "",
                     )
         if "output" in item:
             yield row(
