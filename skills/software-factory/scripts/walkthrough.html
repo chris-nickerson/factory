@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title · Factory</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f7f7f2;
+    --white: #fff;
+    --ink: #192925;
+    --muted: #485953;
+    --accent: #1c624c;
+    --border: #d6ded6;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.65 system-ui, sans-serif; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  a:focus-visible, summary:focus-visible, pre:focus-visible { outline: 3px solid #287c60; outline-offset: 4px; }
+  .layout { max-width: 76rem; padding: 0 clamp(1.15rem, 4vw, 4.5rem); margin: auto; }
+  header { color: #fff; background: #173f35; padding: clamp(2rem, 7vw, 5.25rem) 0 clamp(2rem, 5vw, 3.5rem); }
+  header p, h1 { max-width: 52rem; }
+  .product, .scope { font-size: .82rem; letter-spacing: .055em; }
+  .product { color: #d1eada; font-weight: 700; }
+  .scope { color: #d1eada; letter-spacing: 0; }
+  h1 { margin: .35em 0 .4em; font: 600 clamp(2.25rem, 5.5vw, 4rem)/1.09 Georgia, serif; }
+  header .summary { font-size: clamp(1rem, 2vw, 1.2rem); color: #f0f7f3; }
+  nav { border-bottom: 1px solid var(--border); background: #edf1eb; }
+  nav ul { display: flex; flex-wrap: wrap; gap: .65rem 1.7rem; list-style: none; margin: 0; padding: .8rem 0; }
+  nav a { font-weight: 650; text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  main { padding: .75rem 0 3.5rem; overflow-wrap: anywhere; }
+  section { margin: 2.3rem 0 0; }
+  h2 { margin: 0 0 .7rem; font: 600 clamp(1.6rem, 3vw, 2.05rem)/1.2 Georgia, serif; }
+  h3 { font-size: 1.12rem; line-height: 1.35; margin: 0 0 .55rem; }
+  p { margin: .55rem 0; }
+  .scenario { margin-bottom: .9rem; }
+  .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+  .comparison div, article, .prediction, .file { background: var(--white); border: 1px solid var(--border); border-radius: .65rem; padding: 1rem 1.15rem; min-width: 0; }
+  .comparison h3 { color: var(--accent); }
+  .basis, .extra, .diff-count, footer, .hunk p { color: var(--muted); font-size: .9rem; }
+  .steps { list-style: none; padding: 0; margin: 0; }
+  article { margin-top: .75rem; border-left: 3px solid #78a58e; }
+  .source-links { margin: .65rem 0 0; padding-left: 1.25rem; font: .83rem/1.65 var(--mono); }
+  .prediction { background: #eaf3e9; }
+  .prediction summary, .file summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+  .prediction p { margin: .75rem 0; }
+  .file { margin-top: .6rem; }
+  .file summary span { color: var(--muted); font-size: .77rem; margin-left: .6rem; }
+  .hunk { margin-top: 1rem; }
+  .hunk:target { outline: 2px solid #287c60; outline-offset: 4px; border-radius: 4px; }
+  pre { overflow: auto; max-width: 100%; font: .84rem/1.55 var(--mono); color: #e4e9e7; background: #152822; padding: .85rem; border-radius: .4rem; }
+  pre .add { color: #b5efc8; }
+  pre .remove { color: #ffbec0; }
+  pre .range { color: #a6cde8; }
+  footer { border-top: 1px solid var(--border); padding: 1.25rem 0 2.25rem; overflow-wrap: anywhere; }
+  footer code { font-family: var(--mono); }
+  @media (max-width: 36rem) { .comparison { grid-template-columns: 1fr; } }
+  @media print {
+    header { background: white; color: var(--ink); padding: 0; }
+    header .summary, .product, .scope { color: var(--ink); }
+    nav { display: none; }
+    pre { white-space: pre-wrap; color: black; background: white; border: 1px solid #999; }
+    pre .add, pre .remove, pre .range { color: black; }
+  }
+</style>
+</head>
+<body>
+<header><div class="layout">
+  <div class="product">Software Factory · Diff walkthrough</div>
+  <h1>$title</h1>
+  <p class="summary">$summary</p>
+  <p class="scope">$scope · $file_count changed files · $covered of $total diff entries linked</p>
+</div></header>
+<nav aria-label="On this page"><div class="layout"><ul>
+  <li><a href="#example">Before and after</a></li>
+  <li><a href="#walkthrough">Walkthrough</a></li>
+  <li><a href="#prediction">Prediction</a></li>
+  <li><a href="#diff">Full captured diff</a></li>
+</ul></div></nav>
+<div class="layout"><main>
+  <section id="example">
+    <h2>Before and after</h2>
+    <p class="scenario">$scenario</p>
+    <div class="comparison">
+      <div><h3>Before</h3><p>$before</p></div>
+      <div><h3>After</h3><p>$after</p></div>
+    </div>
+    <p class="basis">$basis</p>
+  </section>
+  <section id="walkthrough">
+    <h2>Walkthrough</h2>
+    <div class="steps">$steps</div>
+  </section>
+  <section id="prediction">
+    <h2>Make a prediction</h2>
+    <div class="prediction">
+      <p>$question</p>
+      <details><summary>Reveal the answer</summary><p>$answer</p>$answer_links</details>
+    </div>
+  </section>
+  <section id="diff">
+    <h2>Full captured diff</h2>
+    <p class="diff-count">$covered of $total entries linked above. Other entries are listed here and shown in the diff.</p>
+    $extra
+    $files
+  </section>
+</main>
+<footer>
+  <p>$scope · <code>$revision</code></p>
+  <p>Capture <code>$capture_id</code> · $omitted untracked files excluded</p>
+  <p>Factory checked the source links against the captured diff. The explanation was written by the agent.</p>
+</footer></div>
+</body>
+</html>

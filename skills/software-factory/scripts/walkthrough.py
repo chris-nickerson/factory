@@ -1,0 +1,338 @@
+"""Capture a Git comparison and render a portable explanation of it."""
+
+import hashlib
+from html import escape
+from itertools import islice
+import json
+import os
+from pathlib import Path
+import re
+import stat
+from string import Template
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
+
+from workspace import ensure_visible_index, git, repo_root, state_root, workspace_lock
+
+
+MAX_CAPTURE_BYTES = 12 * 1024 * 1024
+MAX_GUIDE_BYTES = 128 * 1024
+DIFF_FLAGS = (
+    "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
+    "--ignore-submodules=none", "--submodule=short", "--unified=3", "--word-diff=none",
+    "--output-indicator-new=+", "--output-indicator-old=-", "--output-indicator-context= ",
+)
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
+FILE_PATCH = re.compile(r"(?m)^diff --git ")
+CHANGE_ID = re.compile(r"change-[1-9][0-9]*")
+
+
+def read_git(repo, *args, check=True):
+    return git(
+        repo, "--no-pager", "--no-optional-locks", "--no-replace-objects",
+        "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "diff.suppressBlankEmpty=false", *args,
+        check=check, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+    )
+
+
+def commit(repo, ref):
+    return read_git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").stdout.decode().strip()
+
+
+def comparison(repo, base, head, paths, include_untracked):
+    refs = [base, head] if head else [base]
+    raw = read_git(repo, "diff", "--raw", "-z", "--patch", *DIFF_FLAGS, *refs, "--", *paths).stdout
+    if len(raw) > MAX_CAPTURE_BYTES:
+        raise ValueError("The diff is too large for one walkthrough. Narrow it with --path.")
+    files = []
+    if raw:
+        records, delimiter, patch = raw.partition(b"\0\0")
+        if not delimiter:
+            raise ValueError("Git did not return the expected diff inventory and patch.")
+        chunks = iter(FILE_PATCH.split(os.fsdecode(patch))[1:])
+        fields = iter(records.split(b"\0"))
+        for metadata in fields:
+            status = metadata.split()[-1][:1].decode()
+            old_path = os.fsdecode(next(fields))
+            path = os.fsdecode(next(fields)) if status in ("R", "C") else old_path
+            count = 2 if status == "T" else 1
+            patches = ["diff --git " + chunk for chunk in islice(chunks, count)]
+            if len(patches) != count:
+                raise ValueError("Git's diff inventory did not match its patches.")
+            files.append(dict(path=path, old_path=old_path, status=status, patches=patches))
+        if next(chunks, None) is not None:
+            raise ValueError("Git's diff inventory did not match its patches.")
+
+    omitted = []
+    if not head:
+        candidates = read_git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths).stdout
+        omitted = [os.fsdecode(path) for path in candidates.split(b"\0") if path]
+        unknown = set(include_untracked) - set(omitted)
+        if unknown:
+            raise ValueError(f"Expected unignored, untracked files in scope: {sorted(unknown)!r}")
+        for name in dict.fromkeys(include_untracked):
+            source = repo / name
+            mode = source.lstat().st_mode
+            if source.parent.resolve() != source.parent or not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+                raise ValueError(f"Cannot capture untracked path {name!r} as a regular file or link.")
+            result = read_git(repo, "diff", "--no-index", *DIFF_FLAGS, "--", "/dev/null", "./" + name, check=False)
+            if result.returncode != 1 or not result.stdout.startswith(b"diff --git "):
+                raise ValueError(f"Git could not capture untracked file {name!r}.")
+            files.append(dict(path=name, old_path=name, status="A", patches=[os.fsdecode(result.stdout)]))
+            omitted.remove(name)
+    return files, omitted
+
+
+def compile_inventory(files):
+    next_id = 1
+    for file in files:
+        file["hunks"] = []
+        for patch in file.pop("patches"):
+            offsets = [match.start() for match in HUNK.finditer(patch)] or [0]
+            header = patch[:offsets[0]]
+            for start, end in zip(offsets, offsets[1:] + [len(patch)]):
+                file["hunks"].append(dict(id=f"change-{next_id}", header=header, patch=patch[start:end]))
+                header = ""
+                next_id += 1
+
+
+def json_bytes(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True).encode()
+
+
+def digest(capture):
+    return hashlib.sha256(json_bytes(capture)).hexdigest()
+
+
+def managed_directory(repo):
+    directory = state_root() / "walkthroughs"
+    if directory.resolve().is_relative_to(repo):
+        raise ValueError("Factory walkthrough storage must be outside the source checkout.")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
+
+
+def write_new(path, data):
+    with NamedTemporaryFile(dir=path.parent) as temporary:
+        temporary.write(data)
+        temporary.flush()
+        try:
+            os.link(temporary.name, path)
+        except FileExistsError:
+            raise ValueError(f"Choose a new output path. Already exists: {path}") from None
+
+
+def capture(args):
+    repo = repo_root(args.repo)
+    base = commit(repo, args.base or "HEAD")
+    if args.head:
+        if args.include_untracked:
+            raise ValueError("--include-untracked applies only to working-tree captures.")
+        head = commit(repo, args.head)
+        merge_base = read_git(repo, "merge-base", base, head).stdout.decode().strip()
+        files, omitted = comparison(repo, merge_base, head, args.path, [])
+    else:
+        head, merge_base = None, base
+        with workspace_lock(repo):
+            ensure_visible_index(repo)
+            if read_git(repo, "ls-files", "-u", "-z").stdout:
+                raise ValueError("Resolve unmerged paths before capturing a working-tree walkthrough.")
+            files, omitted = comparison(repo, base, None, args.path, args.include_untracked)
+            if (files, omitted) != comparison(repo, base, None, args.path, args.include_untracked):
+                raise ValueError("The working diff changed during capture. Retry on a stable checkout.")
+    if not files:
+        raise ValueError("No changes in this comparison. Check the refs and paths, or select untracked files.")
+    compile_inventory(files)
+    result = dict(
+        version=1, repo=str(repo), base=base, compared_base=merge_base, head=head,
+        paths=args.path, files=files, omitted_untracked=omitted,
+    )
+    result["id"] = digest(result)
+    data = json_bytes(result)
+    if len(data) > MAX_CAPTURE_BYTES:
+        raise ValueError("The diff is too large for one walkthrough. Narrow it with --path.")
+    path = managed_directory(repo) / f"capture-{uuid4().hex}.json"
+    write_new(path, data)
+    return dict(capture=str(path), id=result["id"], files=len(files), omitted_untracked=omitted), 0
+
+
+def load_object(path, limit):
+    with Path(path).open("rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{path} exceeds the walkthrough input size limit.")
+    value = json.loads(data)
+    if not isinstance(value, dict):
+        raise ValueError(f"Expected a JSON object in {path}.")
+    return value
+
+
+def field(obj, name):
+    value = obj.get(name) if isinstance(obj, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Expected nonempty guide text for {name!r}.")
+    return value
+
+
+def html(value):
+    return escape(value.encode("utf-8", "backslashreplace").decode())
+
+
+def file_label(file):
+    if file["old_path"] != file["path"]:
+        return f'{file["old_path"]} → {file["path"]}'
+    return file["path"]
+
+
+def source_links(item, available, covered):
+    references = item.get("references")
+    if not isinstance(references, list) or not references:
+        raise ValueError("Each step and prediction needs at least one source reference.")
+    links = []
+    for reference in references:
+        key = reference if isinstance(reference, str) else field(reference, "id")
+        if key not in available:
+            raise ValueError(f"Unknown source reference {key!r}. Use an ID from this capture.")
+        file, hunk = available[key]
+        label = file_label(file)
+        target = key
+        match = HUNK.match(hunk["patch"])
+        if isinstance(reference, dict):
+            side = reference.get("side")
+            start, end = reference.get("start"), reference.get("end")
+            if not match or side not in ("old", "new"):
+                raise ValueError(f"{key}: select the old or new side of a text hunk.")
+            first, count = match.groups()[:2] if side == "old" else match.groups()[2:]
+            first = int(first)
+            last = first + int(count if count is not None else 1) - 1
+            if type(start) is not int or type(end) is not int or not first <= start <= end <= last:
+                raise ValueError(f"{key}: range must be within the {side} side of this hunk.")
+            label = f'{file["old_path"] if side == "old" else file["path"]}:{start}–{end} ({side})'
+            target = f"{key}-{side}-{start}"
+        elif match:
+            label = f"{label} · {match.group(0)}"
+        covered.add(key)
+        links.append(f'<li><a href="#{target}">{html(label)}</a></li>')
+    return '<ul class="source-links">' + "".join(links) + "</ul>"
+
+
+def diff_lines(key, patch):
+    match = HUNK.match(patch)
+    old, new = (int(match[1]), int(match[3])) if match else (0, 0)
+    lines = []
+    for index, line in enumerate(patch.split("\n")):
+        marker = line[:1]
+        kind = {"+": "add", "-": "remove", "@": "range"}.get(marker, "context")
+        anchors = ""
+        if match and index:
+            if marker in (" ", "-"):
+                anchors += f'<span id="{key}-old-{old}"></span>'
+                old += 1
+            if marker in (" ", "+"):
+                anchors += f'<span id="{key}-new-{new}"></span>'
+                new += 1
+        lines.append(f'<span class="{kind}">{anchors}{html(line)}</span>')
+    return "\n".join(lines)
+
+
+def diff_cards(files, covered):
+    cards = []
+    for file in files:
+        changes = []
+        for hunk in file["hunks"]:
+            key = hunk["id"]
+            heading = "Explained in walkthrough" if key in covered else "Additional change"
+            header = html(hunk["header"])
+            changes.append(
+                f'<div id="{key}" class="hunk"><p>{heading} · {key}</p>'
+                f'<pre tabindex="0"><code>{header}{diff_lines(key, hunk["patch"])}</code></pre></div>'
+            )
+        cards.append(
+            f'<details class="file"><summary><code>{html(file_label(file))}</code> '
+            f'<span>{html(file["status"])}</span></summary>{"".join(changes)}</details>'
+        )
+    return "".join(cards)
+
+
+def document(capture, guide):
+    available = {hunk["id"]: (file, hunk) for file in capture["files"] for hunk in file["hunks"]}
+    if any(not CHANGE_ID.fullmatch(key) for key in available):
+        raise ValueError("The capture contains an invalid change ID.")
+    steps = guide.get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise ValueError("The guide needs at least one walkthrough step.")
+    covered = set()
+    sections = []
+    for step in steps:
+        title, explanation = html(field(step, "title")), html(field(step, "explanation"))
+        links = source_links(step, available, covered)
+        sections.append(f'<article><h3>{title}</h3><p>{explanation}</p>{links}</article>')
+    example = guide.get("example")
+    prediction = guide.get("prediction")
+    question, answer = html(field(prediction, "question")), html(field(prediction, "answer"))
+    answer_links = source_links(prediction, available, covered)
+    omitted = capture["omitted_untracked"]
+    extra = [
+        f'<li><a href="#{key}">{html(file_label(file))} · {key}</a></li>'
+        for key, (file, _) in available.items() if key not in covered
+    ]
+    head = capture["head"]
+    revision = f'{capture["compared_base"]} → {head or "working tree"}'
+    if capture["base"] != capture["compared_base"]:
+        revision += f' (requested base {capture["base"]})'
+    scope = "Merge base to commit" if head else "Net diff to working tree"
+    if capture["paths"]:
+        scope += " · Selected paths: " + ", ".join(capture["paths"])
+    template = Template(Path(__file__).with_name("walkthrough.html").read_text(encoding="utf-8"))
+    return template.substitute(
+        title=html(field(guide, "title")), summary=html(field(guide, "summary")),
+        scenario=html(field(example, "scenario")), before=html(field(example, "before")),
+        after=html(field(example, "after")), basis=html(field(example, "basis")),
+        steps="".join(sections), question=question, answer=answer, answer_links=answer_links,
+        file_count=len(capture["files"]), total=len(available), covered=len(covered),
+        files=diff_cards(capture["files"], covered), scope=html(scope), revision=html(revision),
+        capture_id=capture["id"], omitted=len(omitted),
+        extra='<ul class="source-links">' + "".join(extra) + "</ul>" if extra else "",
+    )
+
+
+def render(args):
+    saved = load_object(args.capture, MAX_CAPTURE_BYTES)
+    capture_id = saved.pop("id", None)
+    if saved.get("version") != 1 or capture_id != digest(saved):
+        raise ValueError("Capture identity or format is invalid. Capture the comparison again.")
+    saved["id"] = capture_id
+    guide = load_object(args.guide, MAX_GUIDE_BYTES)
+    if guide.get("capture") != capture_id:
+        raise ValueError("The guide belongs to a different capture. Use that capture or rewrite the guide.")
+    repo = Path(saved["repo"])
+    if args.output:
+        requested = Path(args.output).expanduser()
+        path = requested.parent.resolve(strict=True) / requested.name
+        if path.is_relative_to(repo):
+            relative = "./" + path.relative_to(repo).as_posix()
+            result = git(repo, "-c", "core.fsmonitor=false", "check-ignore", "-q", "--", relative, check=False)
+            if result.returncode or relative.startswith("./.git/"):
+                raise ValueError("Export outside the source checkout or to a Git-ignored destination.")
+    else:
+        path = managed_directory(repo) / f"walkthrough-{uuid4().hex}.html"
+    write_new(path, document(saved, guide).encode("utf-8"))
+    return dict(html=str(path), capture=capture_id), 0
+
+
+def register(subparsers):
+    parser = subparsers.add_parser("walkthrough", help="Capture a Git diff and render an offline HTML explanation")
+    actions = parser.add_subparsers(dest="walkthrough_action", required=True)
+    source = actions.add_parser("capture", help="Freeze a comparison and assign IDs to its changes")
+    source.add_argument("--repo", default=".")
+    source.add_argument("--base", help="Base ref (HEAD by default)")
+    source.add_argument("--head", help="Compare the merge base to this commit instead of reading the working tree")
+    source.add_argument("--path", action="append", default=[], help="Literal repository-relative path to include")
+    source.add_argument("--include-untracked", action="append", default=[], metavar="PATH")
+    source.set_defaults(action=capture)
+
+    page = actions.add_parser("render", help="Check guide references and write a standalone HTML file")
+    page.add_argument("--capture", required=True, help="Captured comparison JSON")
+    page.add_argument("--guide", required=True, help="Guide JSON bound to the capture")
+    page.add_argument("--output", help="Export to a new file outside the checkout or in an ignored path")
+    page.set_defaults(action=render)

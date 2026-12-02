@@ -58,6 +58,7 @@ def main():
     import evidence
     import plan
     import rounds
+    import walkthrough
     from installation import render_update, update
     from workspace import inspect, repo_root
 
@@ -100,6 +101,7 @@ def main():
     doctor.register(sub)
     evidence.register(sub)
     plan.register(sub)
+    walkthrough.register(sub)
 
     dialogue.register(sub)
     rounds.register(sub)
