@@ -70,6 +70,10 @@ class WalkthroughTests(unittest.TestCase):
         (self.repo / "edit.py").write_text("page = 2\n")
         self.git("commit", "-qam", "Resume")
         head = self.git("rev-parse", "HEAD").strip()
+        self.git("config", "diff.autoRefreshIndex", "false")
+        unchanged = self.repo / "old.txt"
+        timestamp = unchanged.stat()
+        os.utime(unchanged, (timestamp.st_atime, timestamp.st_mtime + 60))
         (self.repo / "edit.py").write_text("page = 3\n")
         (self.repo / "reversal.txt").write_text("staged only\n")
         self.git("add", "reversal.txt")

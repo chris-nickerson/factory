@@ -44,7 +44,10 @@ def hunks(patch):
 
 
 def diff_files(repo, refs, paths, *, overrides=()):
-    raw = read_git(repo, *overrides, "diff", "--raw", "-z", "--patch", *DIFF_FLAGS, *refs, "--", *paths).stdout
+    raw = read_git(
+        repo, *overrides, "-c", "diff.autoRefreshIndex=true",
+        "diff", "--raw", "-z", "--patch", *DIFF_FLAGS, *refs, "--", *paths,
+    ).stdout
     if len(raw) > MAX_CAPTURE_BYTES:
         raise ValueError("The diff is too large for one walkthrough. Narrow it with --path.")
     if not raw:
