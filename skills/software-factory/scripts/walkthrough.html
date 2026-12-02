@@ -42,7 +42,16 @@
   .comparison div, article, .prediction, .file { background: var(--white); border: 1px solid var(--border); border-radius: .65rem; padding: 1rem 1.15rem; min-width: 0; }
   .comparison h3 { color: var(--accent); }
   .basis, .extra, .diff-count, footer, .hunk p { color: var(--muted); font-size: .9rem; }
-  .steps { list-style: none; padding: 0; margin: 0; }
+  .change-map { background: var(--white); border: 1px solid var(--border); border-radius: .65rem; padding: .75rem 1.15rem; }
+  .change-map summary, .excerpt summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+  .map-body { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: 1rem 1.5rem; margin-top: 1rem; }
+  .map-body ol, .map-body ul { padding-left: 1.2rem; margin: .25rem 0 1rem; }
+  .map-body h4 { margin: .6rem 0 .15rem; font-size: .88rem; }
+  .map-body li span { color: var(--muted); font-size: .85rem; }
+  .excerpt { margin: .7rem 0 .3rem; }
+  .excerpt a { font-size: .87rem; }
+  .line-numbers { color: #abbab4; }
+  article:target, .file:target { outline: 2px solid #287c60; outline-offset: 3px; }
   article { margin-top: .75rem; border-left: 3px solid #78a58e; }
   .source-links { margin: .65rem 0 0; padding-left: 1.25rem; font: .83rem/1.65 var(--mono); }
   .prediction { background: #eaf3e9; }
@@ -53,18 +62,18 @@
   .hunk { margin-top: 1rem; }
   .hunk:target { outline: 2px solid #287c60; outline-offset: 4px; border-radius: 4px; }
   pre { overflow: auto; max-width: 100%; font: .84rem/1.55 var(--mono); color: #e4e9e7; background: #152822; padding: .85rem; border-radius: .4rem; }
-  pre .add { color: #b5efc8; }
-  pre .remove { color: #ffbec0; }
+  pre .add { color: #b5efc8; background: #254739; }
+  pre .remove { color: #ffbec0; background: #4b2b2c; }
   pre .range { color: #a6cde8; }
   footer { border-top: 1px solid var(--border); padding: 1.25rem 0 2.25rem; overflow-wrap: anywhere; }
   footer code { font-family: var(--mono); }
-  @media (max-width: 36rem) { .comparison { grid-template-columns: 1fr; } }
+  @media (max-width: 36rem) { .comparison, .map-body { grid-template-columns: 1fr; } }
   @media print {
     header { background: white; color: var(--ink); padding: 0; }
     header .summary, .product, .scope { color: var(--ink); }
     nav { display: none; }
     pre { white-space: pre-wrap; color: black; background: white; border: 1px solid #999; }
-    pre .add, pre .remove, pre .range { color: black; }
+    pre .add, pre .remove, pre .range { color: black; background: white; }
   }
 </style>
 </head>
@@ -73,10 +82,11 @@
   <div class="product">Software Factory · Diff walkthrough</div>
   <h1>$title</h1>
   <p class="summary">$summary</p>
-  <p class="scope">$scope · $file_count changed files · $covered of $total diff entries linked</p>
+  <p class="scope">$scope · $file_count changed files · <span aria-label="$added lines added, $removed lines removed">+$added −$removed</span> · $covered of $total diff entries linked by the guide</p>
 </div></header>
 <nav aria-label="On this page"><div class="layout"><ul>
   <li><a href="#example">Before and after</a></li>
+  <li><a href="#changes">Change map</a></li>
   <li><a href="#walkthrough">Walkthrough</a></li>
   <li><a href="#prediction">Prediction</a></li>
   <li><a href="#diff">Full captured diff</a></li>
@@ -90,6 +100,14 @@
       <div><h3>After</h3><p>$after</p></div>
     </div>
     <p class="basis">$basis</p>
+  </section>
+  <section id="changes" aria-label="Change map">
+    <details class="change-map"><summary>Browse the change map</summary>
+      <div class="map-body">
+        <div><h3>Walkthrough steps</h3><ol>$step_links</ol></div>
+        <div><h3>Changed files by folder</h3>$file_groups</div>
+      </div>
+    </details>
   </section>
   <section id="walkthrough">
     <h2>Walkthrough</h2>

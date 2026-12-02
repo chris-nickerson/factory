@@ -81,7 +81,10 @@ class WalkthroughTests(unittest.TestCase):
         (self.repo / "chosen<&.txt").write_text("<script>frozen</script>\n")
         (self.repo / "private.txt").write_text("excluded private content\n")
         (self.repo / "ignored-secret").write_text("excluded ignored content\n")
+        index = self.repo / ".git/index"
+        original_index = index.read_bytes()
         captured = self.capture("--base", self.base, "--include-untracked", "chosen<&.txt")
+        self.assertEqual(index.read_bytes(), original_index)
         pinned = self.capture("--base", self.base, "--head", head)
         self.assertEqual(captured["omitted_untracked"], ["private.txt"])
         self.assertEqual(pinned["files"], 1)
@@ -214,3 +217,22 @@ class WalkthroughTests(unittest.TestCase):
         error = self.command("walkthrough", "capture", code=2)["error"]
         self.assertIn("Cannot disable Git config key", error)
         self.assertFalse((self.repo / ".git/filter-ran").exists())
+
+    def test_map_lists_unlinked_files_and_limits_inline_source_to_the_cited_range(self):
+        self.git("rm", "-q", "drop.txt")
+        (self.repo / "edit.py").write_text("page = 2\n")
+        folder = self.repo / "docs"
+        folder.mkdir()
+        (folder / "long.txt").write_text("".join(f"Example row {line}\n" for line in range(1, 41)))
+        captured = self.capture("--include-untracked", "docs/long.txt")
+        plan = self.plan(captured, {"id": "change-3", "side": "new", "start": 30, "end": 32})
+        page = Path(self.render(captured, plan)["html"]).read_text()
+        self.assertIn("41 lines added, 2 lines removed", page)
+        self.assertIn("2 of 3 diff entries linked", page)
+        self.assertIn('<a href="#file-2"><code>edit.py</code></a> <span>0 of 1 linked</span>', page)
+        self.assertIn('<a href="#step-1">Find the page</a>', page)
+        excerpt = page.split('<details class="excerpt">', 1)[1].split("</details>", 1)[0]
+        self.assertIn("+Example row 30", excerpt)
+        self.assertIn('href="#change-3-new-30"', excerpt)
+        self.assertNotIn("+Example row 40", excerpt)
+        self.assertIn("+Example row 40", page)

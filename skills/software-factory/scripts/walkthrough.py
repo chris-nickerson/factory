@@ -1,3 +1,4 @@
+from collections import deque
 import hashlib
 from html import escape
 from itertools import count, islice
@@ -5,9 +6,10 @@ import json
 import os
 from pathlib import Path
 import re
+from shutil import copy2
 import stat
 from string import Template
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import uuid4
 
 from workspace import ensure_visible_index, git, repo_root, state_root, workspace_lock
@@ -25,11 +27,14 @@ FILE_PATCH = re.compile(r"(?m)^diff --git ")
 CHANGE_ID = re.compile(r"change-[1-9][0-9]*")
 
 
-def read_git(repo, *args, check=True):
+def read_git(repo, *args, check=True, index_file=None):
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+    if index_file is not None:
+        env["GIT_INDEX_FILE"] = str(index_file)
     return git(
         repo, "--no-pager", "--no-optional-locks", "--no-replace-objects",
         "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "diff.suppressBlankEmpty=false", *args,
-        check=check, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+        check=check, env=env,
     )
 
 
@@ -43,10 +48,11 @@ def hunks(patch):
     return [dict(header="" if i else patch[:starts[0]], patch=part) for i, part in enumerate(parts)]
 
 
-def diff_files(repo, refs, paths, *, overrides=()):
+def diff_files(repo, refs, paths, *, overrides=(), index_file=None):
     raw = read_git(
-        repo, *overrides, "-c", "diff.autoRefreshIndex=true",
+        repo, *overrides, "-c", "diff.autoRefreshIndex=true", "-c", "core.splitIndex=false",
         "diff", "--raw", "-z", "--patch", *DIFF_FLAGS, *refs, "--", *paths,
+        index_file=index_file,
     ).stdout
     if len(raw) > MAX_CAPTURE_BYTES:
         raise ValueError("The diff is too large for one walkthrough. Narrow it with --path.")
@@ -73,8 +79,10 @@ def diff_files(repo, refs, paths, *, overrides=()):
     return files
 
 
-def untracked_files(repo, paths, selected, overrides):
-    candidates = read_git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths).stdout
+def untracked_files(repo, paths, selected, overrides, index_file):
+    candidates = read_git(
+        repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths, index_file=index_file,
+    ).stdout
     omitted = [os.fsdecode(path) for path in candidates.split(b"\0") if path]
     unknown = set(selected) - set(omitted)
     if unknown:
@@ -85,7 +93,10 @@ def untracked_files(repo, paths, selected, overrides):
         mode = source.lstat().st_mode
         if source.parent.resolve() != source.parent or not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
             raise ValueError(f"Cannot capture untracked path {name!r} as a regular file or link.")
-        result = read_git(repo, *overrides, "diff", "--no-index", *DIFF_FLAGS, "--", "/dev/null", "./" + name, check=False)
+        result = read_git(
+            repo, *overrides, "diff", "--no-index", *DIFF_FLAGS, "--", "/dev/null", "./" + name,
+            check=False, index_file=index_file,
+        )
         if result.returncode != 1 or not result.stdout.startswith(b"diff --git "):
             raise ValueError(f"Git could not capture untracked file {name!r}.")
         files.append(dict(path=name, old_path=name, status="A", hunks=hunks(os.fsdecode(result.stdout))))
@@ -112,8 +123,14 @@ def disabled_filters(repo):
 
 def working_tree(repo, base, paths, selected):
     overrides = disabled_filters(repo)
-    added, omitted = untracked_files(repo, paths, selected, overrides)
-    return diff_files(repo, [base], paths, overrides=overrides) + added, omitted
+    source = repo / os.fsdecode(read_git(repo, "rev-parse", "--git-path", "index").stdout.rstrip(b"\n"))
+    with TemporaryDirectory(dir=walkthrough_state(repo)) as folder:
+        index_file = Path(folder) / "index"
+        if source.exists():
+            copy2(source, index_file)
+        added, omitted = untracked_files(repo, paths, selected, overrides, index_file)
+        tracked = diff_files(repo, [base], paths, overrides=overrides, index_file=index_file)
+    return tracked + added, omitted
 
 
 def json_bytes(value):
@@ -230,11 +247,12 @@ def file_label(file):
     return file["path"]
 
 
-def source_links(item, available, covered):
+def source_links(item, available, covered, section, *, preview=False):
     references = item.get("references")
     if not isinstance(references, list) or not references:
         raise ValueError("Each step and prediction needs at least one source reference.")
     links = []
+    excerpt = ""
     for reference in references:
         key = reference if isinstance(reference, str) else field(reference, "id")
         if key not in available:
@@ -242,6 +260,7 @@ def source_links(item, available, covered):
         file, hunk = available[key]
         label = file_label(file)
         target = key
+        side, start = None, None
         match = HUNK.match(hunk["patch"])
         if isinstance(reference, dict):
             side = reference.get("side")
@@ -257,44 +276,105 @@ def source_links(item, available, covered):
             target = f"{key}-{side}-{start}"
         elif match:
             label = f"{label} · {match.group(0)}"
-        covered.add(key)
-        links.append(f'<li><a href="#{target}">{html(label)}</a></li>')
-    return '<ul class="source-links">' + "".join(links) + "</ul>"
+        covered.setdefault(key, section)
+        if preview and match and not excerpt:
+            rows = excerpt_rows(hunk["patch"], side, start)
+            excerpt = (
+                f'<details class="excerpt"><summary>Show source · <code>{html(label)}</code></summary>'
+                f'<pre tabindex="0"><code>{diff_lines(rows, numbers=True)}</code></pre>'
+                f'<a href="#{target}">Open in full diff</a></details>'
+            )
+        else:
+            links.append(f'<li><a href="#{target}">{html(label)}</a></li>')
+    if links:
+        excerpt += '<ul class="source-links">' + "".join(links) + "</ul>"
+    return excerpt
 
 
-def diff_lines(key, patch):
+def diff_rows(patch):
     match = HUNK.match(patch)
     old, new = (int(match[1]), int(match[3])) if match else (0, 0)
-    lines = []
     for index, line in enumerate(patch.split("\n")):
         marker = line[:1]
-        kind = {"+": "add", "-": "remove", "@": "range"}.get(marker, "context")
-        anchors = ""
-        if match and index:
-            if marker in (" ", "-"):
-                anchors += f'<span id="{key}-old-{old}"></span>'
-                old += 1
-            if marker in (" ", "+"):
-                anchors += f'<span id="{key}-new-{new}"></span>'
-                new += 1
-        lines.append(f'<span class="{kind}">{anchors}{html(line)}</span>')
+        before = old if match and index and marker in (" ", "-") else None
+        after = new if match and index and marker in (" ", "+") else None
+        yield line, before, after
+        if before is not None:
+            old += 1
+        if after is not None:
+            new += 1
+
+
+def excerpt_rows(patch, side, start):
+    rows = diff_rows(patch)
+    lead = deque(maxlen=2)
+    for line, old, new in rows:
+        if old is None and new is None:
+            continue
+        if side:
+            focus = (old if side == "old" else new) == start
+        else:
+            focus = line.startswith(("+", "-"))
+        if focus:
+            return [*lead, (line, old, new), *islice(rows, 9)]
+        lead.append((line, old, new))
+    return lead
+
+
+def diff_lines(rows, *, key=None, numbers=False):
+    lines = []
+    for line, old, new in rows:
+        kind = {"+": "add", "-": "remove", "@": "range"}.get(line[:1], "context")
+        prefix = ""
+        if key and old is not None:
+            prefix += f'<span id="{key}-old-{old}"></span>'
+        if key and new is not None:
+            prefix += f'<span id="{key}-new-{new}"></span>'
+        if numbers:
+            prefix = (
+                f'<span class="line-numbers" aria-hidden="true">{old or ""!s:>5} {new or ""!s:>5} </span>'
+            )
+        lines.append(f'<span class="{kind}">{prefix}{html(line)}</span>')
     return "\n".join(lines)
+
+
+def change_map(files, covered):
+    folders = {}
+    added = removed = 0
+    for file_id, file in files:
+        folder = file["path"].rpartition("/")[0] or "Repository root"
+        hunks = file["hunks"]
+        linked = sum(hunk["id"] in covered for hunk in hunks)
+        label = file_label(file) if file["old_path"] != file["path"] else file["path"].rpartition("/")[2]
+        folders.setdefault(folder, []).append(
+            f'<li><a href="#{file_id}"><code>{html(label)}</code></a> '
+            f'<span>{linked} of {len(hunks)} linked</span></li>'
+        )
+        for hunk in hunks:
+            for line, old, new in diff_rows(hunk["patch"]):
+                added += new is not None and line.startswith("+")
+                removed += old is not None and line.startswith("-")
+    groups = "".join(
+        f'<h4><code>{html(folder)}</code></h4><ul>{"".join(items)}</ul>'
+        for folder, items in folders.items()
+    )
+    return added, removed, groups
 
 
 def diff_cards(files, covered):
     cards = []
-    for file in files:
+    for file_id, file in files:
         changes = []
         for hunk in file["hunks"]:
             key = hunk["id"]
-            heading = "Explained in walkthrough" if key in covered else "Additional change"
+            note = f'<a href="#{covered[key]}">Go to guide</a>' if key in covered else "Additional change"
             header = html(hunk["header"])
             changes.append(
-                f'<div id="{key}" class="hunk"><p>{heading} · {key}</p>'
-                f'<pre tabindex="0"><code>{header}{diff_lines(key, hunk["patch"])}</code></pre></div>'
+                f'<div id="{key}" class="hunk"><p>{note} · {key}</p>'
+                f'<pre tabindex="0"><code>{header}{diff_lines(diff_rows(hunk["patch"]), key=key)}</code></pre></div>'
             )
         cards.append(
-            f'<details class="file"><summary><code>{html(file_label(file))}</code> '
+            f'<details id="{file_id}" class="file"><summary><code>{html(file_label(file))}</code> '
             f'<span>{html(file["status"])}</span></summary>{"".join(changes)}</details>'
         )
     return "".join(cards)
@@ -307,16 +387,21 @@ def document(capture, guide):
     steps = guide.get("steps")
     if not isinstance(steps, list) or not steps:
         raise ValueError("The guide needs at least one walkthrough step.")
-    covered = set()
+    covered = {}
     sections = []
-    for step in steps:
+    step_links = []
+    for number, step in enumerate(steps, 1):
+        section = f"step-{number}"
         title, explanation = html(field(step, "title")), html(field(step, "explanation"))
-        links = source_links(step, available, covered)
-        sections.append(f'<article><h3>{title}</h3><p>{explanation}</p>{links}</article>')
+        links = source_links(step, available, covered, section, preview=True)
+        sections.append(f'<article id="{section}"><h3>{title}</h3><p>{explanation}</p>{links}</article>')
+        step_links.append(f'<li><a href="#{section}">{title}</a></li>')
     example = guide.get("example")
     prediction = guide.get("prediction")
     question, answer = html(field(prediction, "question")), html(field(prediction, "answer"))
-    answer_links = source_links(prediction, available, covered)
+    answer_links = source_links(prediction, available, covered, "prediction")
+    files = [(f"file-{number}", file) for number, file in enumerate(capture["files"], 1)]
+    added, removed, file_groups = change_map(files, covered)
     omitted = capture["omitted_untracked"]
     extra = [
         f'<li><a href="#{key}">{html(file_label(file))} · {key}</a></li>'
@@ -335,8 +420,9 @@ def document(capture, guide):
         scenario=html(field(example, "scenario")), before=html(field(example, "before")),
         after=html(field(example, "after")), basis=html(field(example, "basis")),
         steps="".join(sections), question=question, answer=answer, answer_links=answer_links,
-        file_count=len(capture["files"]), total=len(available), covered=len(covered),
-        files=diff_cards(capture["files"], covered), scope=html(scope), revision=html(revision),
+        file_count=len(files), total=len(available), covered=len(covered),
+        added=added, removed=removed, file_groups=file_groups, step_links="".join(step_links),
+        files=diff_cards(files, covered), scope=html(scope), revision=html(revision),
         capture_id=capture["id"], omitted=len(omitted),
         extra='<ul class="source-links">' + "".join(extra) + "</ul>" if extra else "",
     )
