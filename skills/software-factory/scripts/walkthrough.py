@@ -2,7 +2,7 @@
 
 import hashlib
 from html import escape
-from itertools import islice
+from itertools import count, islice
 import json
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ from string import Template
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
-from workspace import ensure_visible_index, git, repo_root, state_root, workspace_lock
+from workspace import check_state_location, ensure_visible_index, git, repo_root, state_root, workspace_lock
 
 
 MAX_CAPTURE_BYTES = 12 * 1024 * 1024
@@ -39,61 +39,62 @@ def commit(repo, ref):
     return read_git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").stdout.decode().strip()
 
 
-def comparison(repo, base, head, paths, include_untracked):
-    refs = [base, head] if head else [base]
+def hunks(patch):
+    starts = [match.start() for match in HUNK.finditer(patch)] or [0]
+    parts = [patch[a:b] for a, b in zip(starts, starts[1:] + [len(patch)])]
+    return [dict(header="" if i else patch[:starts[0]], patch=part) for i, part in enumerate(parts)]
+
+
+def diff_files(repo, refs, paths):
     raw = read_git(repo, "diff", "--raw", "-z", "--patch", *DIFF_FLAGS, *refs, "--", *paths).stdout
     if len(raw) > MAX_CAPTURE_BYTES:
         raise ValueError("The diff is too large for one walkthrough. Narrow it with --path.")
+    if not raw:
+        return []
+    records, delimiter, patch = raw.partition(b"\0\0")
+    if not delimiter:
+        raise ValueError("Git did not return the expected diff inventory and patch.")
+    chunks = iter(FILE_PATCH.split(os.fsdecode(patch))[1:])
+    fields = iter(records.split(b"\0"))
     files = []
-    if raw:
-        records, delimiter, patch = raw.partition(b"\0\0")
-        if not delimiter:
-            raise ValueError("Git did not return the expected diff inventory and patch.")
-        chunks = iter(FILE_PATCH.split(os.fsdecode(patch))[1:])
-        fields = iter(records.split(b"\0"))
-        for metadata in fields:
-            status = metadata.split()[-1][:1].decode()
-            old_path = os.fsdecode(next(fields))
-            path = os.fsdecode(next(fields)) if status in ("R", "C") else old_path
-            count = 2 if status == "T" else 1
-            patches = ["diff --git " + chunk for chunk in islice(chunks, count)]
-            if len(patches) != count:
-                raise ValueError("Git's diff inventory did not match its patches.")
-            files.append(dict(path=path, old_path=old_path, status=status, patches=patches))
-        if next(chunks, None) is not None:
+    for metadata in fields:
+        status = metadata.split()[-1][:1].decode()
+        old_path = os.fsdecode(next(fields))
+        path = os.fsdecode(next(fields)) if status in ("R", "C") else old_path
+        expected = 2 if status == "T" else 1
+        patches = ["diff --git " + chunk for chunk in islice(chunks, expected)]
+        if len(patches) != expected:
             raise ValueError("Git's diff inventory did not match its patches.")
+        entries = [hunk for patch in patches for hunk in hunks(patch)]
+        files.append(dict(path=path, old_path=old_path, status=status, hunks=entries))
+    if next(chunks, None) is not None:
+        raise ValueError("Git's diff inventory did not match its patches.")
+    return files
 
-    omitted = []
-    if not head:
-        candidates = read_git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths).stdout
-        omitted = [os.fsdecode(path) for path in candidates.split(b"\0") if path]
-        unknown = set(include_untracked) - set(omitted)
-        if unknown:
-            raise ValueError(f"Expected unignored, untracked files in scope: {sorted(unknown)!r}")
-        for name in dict.fromkeys(include_untracked):
-            source = repo / name
-            mode = source.lstat().st_mode
-            if source.parent.resolve() != source.parent or not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
-                raise ValueError(f"Cannot capture untracked path {name!r} as a regular file or link.")
-            result = read_git(repo, "diff", "--no-index", *DIFF_FLAGS, "--", "/dev/null", "./" + name, check=False)
-            if result.returncode != 1 or not result.stdout.startswith(b"diff --git "):
-                raise ValueError(f"Git could not capture untracked file {name!r}.")
-            files.append(dict(path=name, old_path=name, status="A", patches=[os.fsdecode(result.stdout)]))
-            omitted.remove(name)
+
+def untracked_files(repo, paths, selected):
+    candidates = read_git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths).stdout
+    omitted = [os.fsdecode(path) for path in candidates.split(b"\0") if path]
+    unknown = set(selected) - set(omitted)
+    if unknown:
+        raise ValueError(f"Expected unignored, untracked files in scope: {sorted(unknown)!r}")
+    files = []
+    for name in dict.fromkeys(selected):
+        source = repo / name
+        mode = source.lstat().st_mode
+        if source.parent.resolve() != source.parent or not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+            raise ValueError(f"Cannot capture untracked path {name!r} as a regular file or link.")
+        result = read_git(repo, "diff", "--no-index", *DIFF_FLAGS, "--", "/dev/null", "./" + name, check=False)
+        if result.returncode != 1 or not result.stdout.startswith(b"diff --git "):
+            raise ValueError(f"Git could not capture untracked file {name!r}.")
+        files.append(dict(path=name, old_path=name, status="A", hunks=hunks(os.fsdecode(result.stdout))))
+        omitted.remove(name)
     return files, omitted
 
 
-def compile_inventory(files):
-    next_id = 1
-    for file in files:
-        file["hunks"] = []
-        for patch in file.pop("patches"):
-            offsets = [match.start() for match in HUNK.finditer(patch)] or [0]
-            header = patch[:offsets[0]]
-            for start, end in zip(offsets, offsets[1:] + [len(patch)]):
-                file["hunks"].append(dict(id=f"change-{next_id}", header=header, patch=patch[start:end]))
-                header = ""
-                next_id += 1
+def working_tree(repo, base, paths, selected):
+    added, omitted = untracked_files(repo, paths, selected)
+    return diff_files(repo, [base], paths) + added, omitted
 
 
 def json_bytes(value):
@@ -105,9 +106,8 @@ def digest(capture):
 
 
 def managed_directory(repo):
+    check_state_location(repo)
     directory = state_root() / "walkthroughs"
-    if directory.resolve().is_relative_to(repo):
-        raise ValueError("Factory walkthrough storage must be outside the source checkout.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     return directory
 
@@ -130,19 +130,22 @@ def capture(args):
             raise ValueError("--include-untracked applies only to working-tree captures.")
         head = commit(repo, args.head)
         merge_base = read_git(repo, "merge-base", base, head).stdout.decode().strip()
-        files, omitted = comparison(repo, merge_base, head, args.path, [])
+        files, omitted = diff_files(repo, [merge_base, head], args.path), []
     else:
         head, merge_base = None, base
         with workspace_lock(repo):
             ensure_visible_index(repo)
             if read_git(repo, "ls-files", "-u", "-z").stdout:
                 raise ValueError("Resolve unmerged paths before capturing a working-tree walkthrough.")
-            files, omitted = comparison(repo, base, None, args.path, args.include_untracked)
-            if (files, omitted) != comparison(repo, base, None, args.path, args.include_untracked):
+            files, omitted = working_tree(repo, base, args.path, args.include_untracked)
+            if (files, omitted) != working_tree(repo, base, args.path, args.include_untracked):
                 raise ValueError("The working diff changed during capture. Retry on a stable checkout.")
     if not files:
         raise ValueError("No changes in this comparison. Check the refs and paths, or select untracked files.")
-    compile_inventory(files)
+    ids = count(1)
+    for file in files:
+        for hunk in file["hunks"]:
+            hunk["id"] = f"change-{next(ids)}"
     result = dict(
         version=1, repo=str(repo), base=base, compared_base=merge_base, head=head,
         paths=args.path, files=files, omitted_untracked=omitted,
@@ -202,9 +205,9 @@ def source_links(item, available, covered):
             start, end = reference.get("start"), reference.get("end")
             if not match or side not in ("old", "new"):
                 raise ValueError(f"{key}: select the old or new side of a text hunk.")
-            first, count = match.groups()[:2] if side == "old" else match.groups()[2:]
+            first, length = match.groups()[:2] if side == "old" else match.groups()[2:]
             first = int(first)
-            last = first + int(count if count is not None else 1) - 1
+            last = first + int(length if length is not None else 1) - 1
             if type(start) is not int or type(end) is not int or not first <= start <= end <= last:
                 raise ValueError(f"{key}: range must be within the {side} side of this hunk.")
             label = f'{file["old_path"] if side == "old" else file["path"]}:{start}–{end} ({side})'
