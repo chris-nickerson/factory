@@ -19,7 +19,7 @@ For consequential work, tell the caller which route you chose and why before edi
 
 Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work that no longer answers a question. Preserve explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains. For a PR, confirm its head and requested state on the forge.
 
-When implementing a change for a PR or using full delivery, [open a progress record](references/delivery.md#follow-a-delivery) before starting the chosen work. In Codex, post updates as the work happens. Report only the steps you actually take. For a direct fix, that might be the edit, its test result and the PR link. Use `factory delivery status ID --recorded` for routine reads. To find existing work, run `factory delivery status`.
+When implementing a change for a PR or using full delivery, [open a progress record](references/progress.md) before starting the chosen work. In Codex, post updates as the work happens. Report only the steps you actually take. For a direct fix, that might be the edit, its test result and the PR link. Use `factory delivery status ID --recorded` for routine reads. To find existing work, run `factory delivery status`.
 
 ## Carry the request into execution
 
