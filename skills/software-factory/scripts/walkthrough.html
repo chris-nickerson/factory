@@ -8,129 +8,220 @@
 <style>
   :root {
     color-scheme: light;
-    --paper: #f7f7f2;
-    --white: #fff;
-    --ink: #192925;
-    --muted: #485953;
-    --accent: #1c624c;
-    --border: #d6ded6;
+    --paper: #f7f5ee;
+    --panel: #fffefa;
+    --ink: #202c29;
+    --muted: #525f58;
+    --line: #d9dbd1;
+    --accent: #275743;
+    --accent-hover: #173d2e;
+    --rust: #963e28;
+    --wash: #edf0e7;
+    --gold: #f5ecdc;
+    --display: Georgia, 'Times New Roman', serif;
     --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
   }
   * { box-sizing: border-box; }
+  html { scroll-padding-top: 1rem; }
   body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.65 system-ui, sans-serif; }
-  a { color: var(--accent); text-underline-offset: .2em; }
-  a:focus-visible, summary:focus-visible, pre:focus-visible { outline: 3px solid #287c60; outline-offset: 4px; }
-  .layout { max-width: 76rem; padding: 0 clamp(1.15rem, 4vw, 4.5rem); margin: auto; }
-  header { color: #fff; background: #173f35; padding: clamp(2rem, 7vw, 5.25rem) 0 clamp(2rem, 5vw, 3.5rem); }
-  header p, h1 { max-width: 52rem; }
-  .product, .scope { font-size: .82rem; letter-spacing: .055em; }
-  .product { color: #d1eada; font-weight: 700; }
-  .scope { color: #d1eada; letter-spacing: 0; }
-  h1 { margin: .35em 0 .4em; font: 600 clamp(2.25rem, 5.5vw, 4rem)/1.09 Georgia, serif; }
-  header .summary { font-size: clamp(1rem, 2vw, 1.2rem); color: #f0f7f3; }
-  nav { border-bottom: 1px solid var(--border); background: #edf1eb; }
-  nav ul { display: flex; flex-wrap: wrap; gap: .65rem 1.7rem; list-style: none; margin: 0; padding: .8rem 0; }
-  nav a { font-weight: 650; text-decoration: none; }
-  nav a:hover { text-decoration: underline; }
-  main { padding: .75rem 0 3.5rem; overflow-wrap: anywhere; }
-  section { margin: 2.3rem 0 0; }
-  h2 { margin: 0 0 .7rem; font: 600 clamp(1.6rem, 3vw, 2.05rem)/1.2 Georgia, serif; }
-  h3 { font-size: 1.12rem; line-height: 1.35; margin: 0 0 .55rem; }
-  p { margin: .55rem 0; }
-  .scenario { margin-bottom: .9rem; }
-  .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
-  .comparison div, article, .prediction, .file { background: var(--white); border: 1px solid var(--border); border-radius: .65rem; padding: 1rem 1.15rem; min-width: 0; }
-  .comparison h3 { color: var(--accent); }
-  .basis, .extra, .diff-count, footer, .hunk p { color: var(--muted); font-size: .9rem; }
-  .change-map { background: var(--white); border: 1px solid var(--border); border-radius: .65rem; padding: .75rem 1.15rem; }
-  .change-map summary, .excerpt summary { cursor: pointer; color: var(--accent); font-weight: 700; }
-  .map-body { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: 1rem 1.5rem; margin-top: 1rem; }
-  .map-body ol, .map-body ul { padding-left: 1.2rem; margin: .25rem 0 1rem; }
-  .map-body h4 { margin: .6rem 0 .15rem; font-size: .88rem; }
-  .map-body li span { color: var(--muted); font-size: .85rem; }
-  .excerpt { margin: .7rem 0 .3rem; }
-  .excerpt a { font-size: .87rem; }
-  .line-numbers { color: #abbab4; }
-  article:target, .file:target { outline: 2px solid #287c60; outline-offset: 3px; }
-  article { margin-top: .75rem; border-left: 3px solid #78a58e; }
-  .source-links { margin: .65rem 0 0; padding-left: 1.25rem; font: .83rem/1.65 var(--mono); }
-  .prediction { background: #eaf3e9; }
-  .prediction summary, .file summary { cursor: pointer; color: var(--accent); font-weight: 700; }
-  .prediction p { margin: .75rem 0; }
-  .file { margin-top: .6rem; }
-  .file summary span { color: var(--muted); font-size: .77rem; margin-left: .6rem; }
-  .hunk { margin-top: 1rem; }
-  .hunk:target { outline: 2px solid #287c60; outline-offset: 4px; border-radius: 4px; }
-  pre { overflow: auto; max-width: 100%; font: .84rem/1.55 var(--mono); color: #e4e9e7; background: #152822; padding: .85rem; border-radius: .4rem; }
-  pre .add { color: #b5efc8; background: #254739; }
-  pre .remove { color: #ffbec0; background: #4b2b2c; }
-  pre .range { color: #a6cde8; }
-  footer { border-top: 1px solid var(--border); padding: 1.25rem 0 2.25rem; overflow-wrap: anywhere; }
+  a { color: var(--accent); text-underline-offset: .22em; }
+  a:hover { color: var(--accent-hover); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .wrap { max-width: 74rem; padding-inline: clamp(1.15rem, 5vw, 3.5rem); margin-inline: auto; }
+  .skip { position: absolute; top: 1rem; left: 1rem; z-index: 3; padding: .55rem .85rem; background: var(--panel); transform: translateY(-150%); }
+  .skip:focus { transform: none; }
+  .masthead { border-bottom: 1px solid var(--line); background: #eeeee4; }
+  .brand { border-bottom: 1px solid var(--line); padding-block: .9rem; font-size: .8rem; font-weight: 750; letter-spacing: .035em; }
+  .brand span { margin-left: .65rem; padding-left: .65rem; border-left: 1px solid #b1b7a8; color: var(--muted); font-weight: 500; }
+  .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 18rem); gap: clamp(2rem, 6vw, 5rem); align-items: end; padding-block: clamp(2rem, 5.5vw, 4.1rem); }
+  h1, h2 { font-family: var(--display); letter-spacing: -.036em; }
+  h1 { margin: 0; font-size: clamp(2.35rem, 5.3vw, 4.6rem); line-height: 1.02; font-weight: 500; text-wrap: balance; overflow-wrap: anywhere; }
+  .summary { max-width: 54ch; margin: 1rem 0 1.35rem; color: #384941; font-size: clamp(1rem, 1.7vw, 1.16rem); }
+  .actions { display: flex; flex-wrap: wrap; gap: .45rem .65rem; }
+  .actions a { display: inline-block; border: 1px solid #b4beb1; border-radius: .35rem; padding: .46rem .83rem; font-size: .88rem; font-weight: 700; text-decoration: none; }
+  .actions a:hover { background: var(--wash); }
+  .actions .primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .actions .primary:hover { background: var(--accent-hover); }
+  .snapshot { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: .48rem; box-shadow: 0 .12rem .6rem #16271b08; }
+  .snapshot dl { margin: 0; }
+  .snapshot dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; padding: .55rem .8rem; }
+  .snapshot dl > div + div { border-top: 1px solid var(--line); }
+  .snapshot dt { color: var(--muted); font-size: .82rem; }
+  .snapshot dd { margin: 0; font: 650 .85rem/1.5 var(--mono); white-space: nowrap; }
+  .snapshot .scope { margin: 0; border-top: 1px solid var(--line); padding: .55rem .8rem; overflow-wrap: anywhere; color: var(--muted); font-size: .78rem; }
+  .gain { color: var(--accent); }
+  .loss { color: var(--rust); }
+  .reading { display: grid; grid-template-columns: minmax(10rem, 12rem) minmax(0, 1fr); gap: clamp(1.5rem, 5vw, 4rem); align-items: start; }
+  .rail { position: sticky; top: 1.5rem; margin-top: 2.4rem; min-width: 0; }
+  .rail p { margin: 0 0 .42rem; padding-left: .72rem; font-size: .76rem; color: var(--muted); font-weight: 700; }
+  .rail ul { list-style: none; margin: 0; padding: 0; }
+  .rail li { border-left: 1px solid var(--line); }
+  .rail a { display: block; padding: .47rem .72rem; font-size: .87rem; text-decoration: none; }
+  .rail a:hover { background: var(--wash); text-decoration: underline; }
+  body:has(#example:target) .rail [href="#example"],
+  body:has(#changes:target, #change-map-content:target) .rail [href="#change-map-content"],
+  body:has(#walkthrough:target, article:target) .rail [href="#walkthrough"],
+  body:has(#prediction:target) .rail [href="#prediction"],
+  body:has(#diff:target, .file:target, .file-body:target, .hunk:target, .hunk span:target) .rail [href="#diff"] {
+    background: var(--wash); box-shadow: inset 2px 0 var(--accent); font-weight: 700;
+  }
+  main { min-width: 0; padding-bottom: 3rem; overflow-wrap: anywhere; }
+  section { margin-top: 2.4rem; }
+  h2 { margin: 0 0 .8rem; font-size: clamp(1.85rem, 3.15vw, 2.5rem); line-height: 1.15; font-weight: 500; }
+  h3 { margin: 0 0 .45rem; font-size: 1.12rem; line-height: 1.35; letter-spacing: -.012em; }
+  p { margin: .48rem 0; }
+  .scenario { max-width: 68ch; margin-bottom: .9rem; }
+  .comparison { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: .48rem; background: var(--panel); overflow: hidden; }
+  .comparison div { min-width: 0; padding: .95rem 1.15rem; }
+  .comparison div + div { border-left: 1px solid var(--line); background: #eff3ea; }
+  .comparison h3 { color: var(--rust); font-size: .89rem; }
+  .comparison div + div h3 { color: var(--accent); }
+  .basis { color: var(--muted); margin-top: .75rem; font-size: .87rem; }
+  details { min-width: 0; }
+  summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+  summary:hover { color: var(--accent-hover); }
+  .change-map, .file, .additional { border: 1px solid var(--line); background: var(--panel); border-radius: .48rem; }
+  .change-map > summary, .file > summary, .additional > summary { padding: .72rem .95rem; }
+  .change-map[open] > summary, .file[open] > summary { border-bottom: 1px solid var(--line); }
+  .map-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 1rem 1.4rem; padding: 1rem; }
+  .map-body h3 { font-size: .95rem; }
+  .map-body h4 { margin: .7rem 0 .12rem; font-size: .76rem; color: var(--muted); }
+  .map-body ol, .map-body ul { margin: .35rem 0 .75rem; padding-left: 1.18rem; font-size: .89rem; }
+  .map-body li { margin-block: .2rem; }
+  .map-body li span { margin-left: .26rem; color: var(--muted); font-size: .76rem; white-space: nowrap; }
+  article { margin-top: .8rem; border: 1px solid var(--line); border-radius: .48rem; background: var(--panel); padding: 1rem 1.15rem; }
+  article > p { max-width: 72ch; }
+  article:target, .file:target, .file:has(.file-body:target) { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .excerpt { margin: .8rem 0 .28rem; border: 1px solid var(--line); border-radius: .33rem; background: var(--wash); }
+  .excerpt > summary { padding: .5rem .65rem; font-size: .88rem; }
+  .excerpt > summary code { margin-left: .4rem; color: var(--muted); font-weight: 500; font-size: .82rem; }
+  .excerpt > pre { margin: 0; border-radius: 0; }
+  .excerpt > a { display: inline-block; margin: .5rem .65rem; font-size: .84rem; font-weight: 650; }
+  .source-links { margin: .55rem 0 0; padding-left: 1.15rem; font: .79rem/1.6 var(--mono); }
+  .source-links li { margin-block: .19rem; }
+  .prediction { border: 1px solid #ddcfb8; border-left: 3px solid #ac6943; border-radius: .48rem; background: var(--gold); padding: .95rem 1.15rem; }
+  .prediction > p { margin: 0 0 .65rem; max-width: 68ch; }
+  .prediction summary { width: fit-content; border-radius: .32rem; border: 1px solid #c3b197; padding: .3rem .55rem; font-size: .87rem; background: var(--panel); }
+  .prediction details > p { margin-top: .7rem; }
+  .diff-count, .hunk p { color: var(--muted); font-size: .87rem; }
+  .additional { margin: .85rem 0; }
+  .additional .source-links { margin: 0 1rem .75rem; }
+  .file { margin-top: .5rem; }
+  .file summary code { color: var(--ink); font: 650 .83rem/1.5 var(--mono); }
+  .file summary span { color: var(--muted); font-size: .76rem; margin-left: .4rem; font-weight: 500; }
+  .hunk { padding: .55rem .7rem .68rem; }
+  .hunk + .hunk { border-top: 1px solid var(--line); }
+  .hunk > p { margin: 0 0 .4rem; }
+  .hunk:target { box-shadow: inset 3px 0 var(--accent); background: var(--wash); }
+  pre { overflow: auto; max-width: 100%; margin: 0; font: .8rem/1.62 var(--mono); color: #e7ede6; background: #192722; padding: .68rem .8rem; border-radius: .3rem; tab-size: 4; }
+  pre .add { color: #bcefc9; background: #284638; }
+  pre .remove { color: #ffcbcb; background: #492e2d; }
+  pre .range { color: #b6d4e8; }
+  pre .line-numbers { color: #afc0b7; }
+  pre span:has(> :target) { outline: 1px solid #ecd39a; outline-offset: 2px; }
+  footer { border-top: 1px solid var(--line); padding-block: 1rem 2rem; overflow-wrap: anywhere; color: var(--muted); font-size: .83rem; }
   footer code { font-family: var(--mono); }
-  @media (max-width: 36rem) { .comparison, .map-body { grid-template-columns: 1fr; } }
+  footer > p { margin-top: .7rem; }
+  @media (max-width: 55rem) {
+    html { scroll-padding-top: 4.1rem; }
+    .reading { display: block; }
+    .rail { top: 0; z-index: 2; margin: 0; border-bottom: 1px solid var(--line); background: var(--paper); }
+    .rail p { display: none; }
+    .rail ul { display: flex; overflow-x: auto; white-space: nowrap; }
+    .rail li { border-left: 0; }
+    .rail a { padding: .7rem .55rem; }
+  }
+  @media (max-width: 41rem) {
+    .intro, .map-body, .comparison { grid-template-columns: 1fr; }
+    .intro { gap: 1.35rem; }
+    .comparison div + div { border-left: 0; border-top: 1px solid var(--line); }
+  }
   @media print {
-    header { background: white; color: var(--ink); padding: 0; }
-    header .summary, .product, .scope { color: var(--ink); }
-    nav { display: none; }
+    body, .masthead, .snapshot, article, .comparison div, .prediction { background: white; color: black; }
+    .rail, .actions, .skip { display: none; }
+    .reading { display: block; }
     pre { white-space: pre-wrap; color: black; background: white; border: 1px solid #999; }
-    pre .add, pre .remove, pre .range { color: black; background: white; }
+    pre .add, pre .remove, pre .range, pre .line-numbers { color: black; background: white; }
   }
 </style>
 </head>
 <body>
-<header><div class="layout">
-  <div class="product">Software Factory · Diff walkthrough</div>
-  <h1>$title</h1>
-  <p class="summary">$summary</p>
-  <p class="scope">$scope · $file_count changed files · <span aria-label="$added lines added, $removed lines removed">+$added −$removed</span> · $covered of $total diff entries linked by the guide</p>
-</div></header>
-<nav aria-label="On this page"><div class="layout"><ul>
-  <li><a href="#example">Before and after</a></li>
-  <li><a href="#changes">Change map</a></li>
-  <li><a href="#walkthrough">Walkthrough</a></li>
-  <li><a href="#prediction">Prediction</a></li>
-  <li><a href="#diff">Full captured diff</a></li>
-</ul></div></nav>
-<div class="layout"><main>
-  <section id="example">
-    <h2>Before and after</h2>
-    <p class="scenario">$scenario</p>
-    <div class="comparison">
-      <div><h3>Before</h3><p>$before</p></div>
-      <div><h3>After</h3><p>$after</p></div>
-    </div>
-    <p class="basis">$basis</p>
-  </section>
-  <section id="changes" aria-label="Change map">
-    <details class="change-map"><summary>Browse the change map</summary>
-      <div class="map-body">
-        <div><h3>Walkthrough steps</h3><ol>$step_links</ol></div>
-        <div><h3>Changed files by folder</h3>$file_groups</div>
+<a class="skip" href="#example">Skip to the walkthrough</a>
+<header class="masthead" id="top">
+  <div class="wrap">
+    <div class="brand">Software Factory <span>Diff walkthrough</span></div>
+    <div class="intro">
+      <div>
+        <h1>$title</h1>
+        <p class="summary">$summary</p>
+        <div class="actions"><a class="primary" href="#example">Start with the example</a><a href="#change-map-content">Browse changes</a></div>
       </div>
-    </details>
-  </section>
-  <section id="walkthrough">
-    <h2>Walkthrough</h2>
-    <div class="steps">$steps</div>
-  </section>
-  <section id="prediction">
-    <h2>Make a prediction</h2>
-    <div class="prediction">
-      <p>$question</p>
-      <details><summary>Reveal the answer</summary><p>$answer</p>$answer_links</details>
+      <div class="snapshot">
+      <dl aria-label="Captured diff">
+        <div><dt>Changed files</dt><dd>$file_count</dd></div>
+        <div><dt>Text lines</dt><dd aria-label="$added lines added, $removed lines removed"><span class="gain">+$added</span> <span class="loss">−$removed</span></dd></div>
+        <div><dt>Diff entries linked by the guide</dt><dd>$covered of $total</dd></div>
+      </dl>
+      <p class="scope">$scope</p>
     </div>
-  </section>
-  <section id="diff">
-    <h2>Full captured diff</h2>
-    <p class="diff-count">$covered of $total entries linked above. Other entries are listed here and shown in the diff.</p>
-    $extra
-    $files
-  </section>
-</main>
-<footer>
-  <p>$scope · <code>$revision</code></p>
-  <p>Capture <code>$capture_id</code> · $omitted untracked files excluded</p>
-  <p>Factory checked the source links against the captured diff. The explanation was written by the agent.</p>
-</footer></div>
+    </div>
+  </div>
+</header>
+<div class="wrap reading">
+  <nav class="rail" aria-label="On this page">
+    <p>On this page</p>
+    <ul>
+      <li><a href="#example">Before and after</a></li>
+      <li><a href="#change-map-content">Change map</a></li>
+      <li><a href="#walkthrough">Walkthrough</a></li>
+      <li><a href="#prediction">Prediction</a></li>
+      <li><a href="#diff">Full diff</a></li>
+    </ul>
+  </nav>
+  <main>
+    <section id="example" tabindex="-1">
+      <h2>Before and after</h2>
+      <p class="scenario">$scenario</p>
+      <div class="comparison">
+        <div><h3>Before</h3><p>$before</p></div>
+        <div><h3>After</h3><p>$after</p></div>
+      </div>
+      <p class="basis">$basis</p>
+    </section>
+    <section id="changes" aria-label="Change map">
+      <details class="change-map"><summary>Browse the change map</summary>
+        <div class="map-body" id="change-map-content">
+          <div><h3>Walkthrough steps</h3><ol>$step_links</ol></div>
+          <div><h3>Changed files by folder</h3>$file_groups</div>
+        </div>
+      </details>
+    </section>
+    <section id="walkthrough">
+      <h2>Walkthrough</h2>
+      $steps
+    </section>
+    <section id="prediction">
+      <h2>Make a prediction</h2>
+      <div class="prediction">
+        <p>$question</p>
+        <details><summary>Reveal the answer</summary><p>$answer</p>$answer_links</details>
+      </div>
+    </section>
+    <section id="diff">
+      <h2>Full captured diff</h2>
+      <p class="diff-count">$file_count changed files. Open a file to inspect its diff.</p>
+      $extra
+      $files
+    </section>
+  </main>
+</div>
+<footer><div class="wrap">
+  <details><summary>Capture details</summary>
+    <p>Compared revisions <code>$revision</code></p>
+    <p>Capture <code>$capture_id</code> · $omitted untracked files excluded</p>
+    <p>The agent wrote the explanation. Factory checked the source links against the captured diff.</p>
+  </details>
+  <p><a href="#top">Back to top</a></p>
+</div></footer>
 </body>
 </html>

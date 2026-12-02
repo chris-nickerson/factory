@@ -280,7 +280,7 @@ def source_links(item, available, covered, section, *, preview=False):
         if preview and match and not excerpt:
             rows = excerpt_rows(hunk["patch"], side, start)
             excerpt = (
-                f'<details class="excerpt"><summary>Show source · <code>{html(label)}</code></summary>'
+                f'<details class="excerpt"><summary>Show source <code>{html(label)}</code></summary>'
                 f'<pre tabindex="0"><code>{diff_lines(rows, numbers=True)}</code></pre>'
                 f'<a href="#{target}">Open in full diff</a></details>'
             )
@@ -347,7 +347,7 @@ def change_map(files, covered):
         linked = sum(hunk["id"] in covered for hunk in hunks)
         label = file_label(file) if file["old_path"] != file["path"] else file["path"].rpartition("/")[2]
         folders.setdefault(folder, []).append(
-            f'<li><a href="#{file_id}"><code>{html(label)}</code></a> '
+            f'<li><a href="#{file_id}-content"><code>{html(label)}</code></a> '
             f'<span>{linked} of {len(hunks)} linked</span></li>'
         )
         for hunk in hunks:
@@ -373,9 +373,15 @@ def diff_cards(files, covered):
                 f'<div id="{key}" class="hunk"><p>{note} · {key}</p>'
                 f'<pre tabindex="0"><code>{header}{diff_lines(diff_rows(hunk["patch"]), key=key)}</code></pre></div>'
             )
+        status = file["status"]
+        label = {
+            "A": "Added", "C": "Copied", "D": "Deleted", "M": "Modified",
+            "R": "Renamed", "T": "Type changed",
+        }.get(status, status)
         cards.append(
             f'<details id="{file_id}" class="file"><summary><code>{html(file_label(file))}</code> '
-            f'<span>{html(file["status"])}</span></summary>{"".join(changes)}</details>'
+            f'<span>{html(label)}</span></summary>'
+            f'<div id="{file_id}-content" class="file-body">{"".join(changes)}</div></details>'
         )
     return "".join(cards)
 
@@ -407,6 +413,14 @@ def document(capture, guide):
         f'<li><a href="#{key}">{html(file_label(file))} · {key}</a></li>'
         for key, (file, _) in available.items() if key not in covered
     ]
+    extra_links = ""
+    if extra:
+        count = len(extra)
+        label = "1 entry outside the guide" if count == 1 else f"{count} entries outside the guide"
+        extra_links = (
+            f'<details class="additional"><summary>{label}</summary>'
+            '<ul class="source-links">' + "".join(extra) + "</ul></details>"
+        )
     head = capture["head"]
     revision = f'{capture["compared_base"]} → {head or "working tree"}'
     if capture["base"] != capture["compared_base"]:
@@ -424,7 +438,7 @@ def document(capture, guide):
         added=added, removed=removed, file_groups=file_groups, step_links="".join(step_links),
         files=diff_cards(files, covered), scope=html(scope), revision=html(revision),
         capture_id=capture["id"], omitted=len(omitted),
-        extra='<ul class="source-links">' + "".join(extra) + "</ul>" if extra else "",
+        extra=extra_links,
     )
 
 

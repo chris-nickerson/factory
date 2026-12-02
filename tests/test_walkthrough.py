@@ -95,7 +95,7 @@ class WalkthroughTests(unittest.TestCase):
         source = page.read_text()
         for expected in (
             "page = 3", "chosen&lt;&amp;.txt", "&lt;script&gt;frozen&lt;/script&gt;",
-            "1 of 2 diff entries linked", 'href="#change-1"', 'id="change-1"',
+            'Diff entries linked by the guide</dt><dd>1 of 2', 'href="#change-1"', 'id="change-1"',
         ):
             self.assertIn(expected, source)
         for unwanted in ("page = 4", "staged only", "excluded private", "excluded ignored", "<script>"):
@@ -228,8 +228,9 @@ class WalkthroughTests(unittest.TestCase):
         plan = self.plan(captured, {"id": "change-3", "side": "new", "start": 30, "end": 32})
         page = Path(self.render(captured, plan)["html"]).read_text()
         self.assertIn("41 lines added, 2 lines removed", page)
-        self.assertIn("2 of 3 diff entries linked", page)
-        self.assertIn('<a href="#file-2"><code>edit.py</code></a> <span>0 of 1 linked</span>', page)
+        self.assertIn('Diff entries linked by the guide</dt><dd>2 of 3', page)
+        self.assertIn('1 entry outside the guide', page)
+        self.assertIn('<a href="#file-2-content"><code>edit.py</code></a> <span>0 of 1 linked</span>', page)
         self.assertIn('<a href="#step-1">Find the page</a>', page)
         excerpt = page.split('<details class="excerpt">', 1)[1].split("</details>", 1)[0]
         self.assertIn("+Example row 30", excerpt)
