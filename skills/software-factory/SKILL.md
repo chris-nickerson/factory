@@ -19,7 +19,7 @@ For consequential work, tell the caller which route you chose and why before edi
 
 Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work that no longer answers a question. Preserve explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains. For a PR, confirm its head and requested state on the forge.
 
-For full delivery, [open a delivery record and report its observations in the chat](references/delivery.md#follow-a-delivery). When someone asks to follow existing work, use `factory delivery status` to find it.
+For full delivery, [open a delivery record and report its observations in the chat](references/delivery.md#follow-a-delivery). When someone asks to follow existing work, use `factory delivery status` to find it. Read `factory delivery status ID --recorded` for routine chat updates.
 
 ## Carry the request into execution
 

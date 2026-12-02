@@ -422,11 +422,12 @@ def status(args):
         return 0
     since = datetime.fromisoformat(args.since).timestamp() if args.since else None
     path = folder_for(args.id) / "delivery.json"
+    verify = not (args.follow or args.recorded)
     previous = None
     try:
         while True:
             data = read(path)
-            rows = sorted(entries(path, data, not args.follow), key=lambda r: r["at"])
+            rows = sorted(entries(path, data, verify), key=lambda r: r["at"])
             if previous is None:
                 print(f"{brief(data['task'])} · {brief(data['repo'])}")
                 changes = rows
@@ -485,6 +486,9 @@ def register(sub):
     )
     window.add_argument(
         "--history", action="store_true", help="Show all recorded changes"
+    )
+    view.add_argument(
+        "--recorded", action="store_true", help="Read saved progress without fingerprinting the worktree"
     )
     view.add_argument(
         "--follow", action="store_true", help="Print new observations until interrupted"

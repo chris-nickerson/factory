@@ -80,6 +80,9 @@ class DeliveryTests(unittest.TestCase):
             str(contract),
         )
         self.assertIn("subject matches", self.view())
+        recorded = self.view("--recorded")
+        self.assertIn("subject unchecked", recorded)
+        self.assertIn("Attention · Inspect read", recorded)
         pipe = self.repo / "pipe"
         os.mkfifo(pipe)
         self.assertIn("subject unchecked", self.view())
