@@ -5,8 +5,6 @@ description: Use Factory for software engineering work from the first question t
 
 # Software Factory
 
-Factory carries an engineering task from the first question to a result someone can trust. Understand the problem before changing code. Make the smallest change that holds up. Report what you observed rather than what you expect, and stop where the user asked you to stop.
-
 ## Choose how to implement a change
 
 Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there.
@@ -32,21 +30,21 @@ For Factory commands, use `scripts/factory` in this skill's real directory or a 
 | Stage | User's request | Entry |
 | --- | --- | --- |
 | Understand | Diagnose a live symptom, analyze a captured profile, or fix a measured slowdown | Follow [diagnostics and performance](references/diagnostics.md). Preserve a diagnosis-only endpoint. |
-| | Explain a diff, branch, or PR in HTML | Follow the [diff walkthrough procedure](references/walkthroughs.md). |
+| Understand | Explain a diff, branch, or PR in HTML | Follow the [diff walkthrough procedure](references/walkthroughs.md). |
 | Decide | Diagnose or decide independently with a second model | Use `factory consensus`. [Consensus procedure](references/consensus.md) |
-| | Decide between approaches by building a prototype, or match an existing UI | Use [decision prototypes and visual parity](references/experiments.md). |
-| | Plan, coordinate or resume work with dependencies across runs | Use [multi-stage plans](references/plans.md) and `factory plan FILE` to identify the next eligible items. Stop after presenting the plan for a planning-only request. |
+| Decide | Decide between approaches by building a prototype, or match an existing UI | Use [decision prototypes and visual parity](references/experiments.md). |
+| Decide | Plan, coordinate or resume work with dependencies across runs | Use [multi-stage plans](references/plans.md) and `factory plan FILE` to identify the next eligible items. Stop after presenting the plan for a planning-only request. |
 | Build | Implement a change, locally or for a PR | [Choose the checks and review the implementation warrants](#choose-how-to-implement-a-change). |
-| | Simplify a nontrivial PR | Use `factory simplify`. Add `--push REMOTE` only if the user requests publication of each round. [Simplification procedure](references/simplify.md) |
-| | Refactor an implementation, or compare output or speed between two checkouts | Use [behavioral comparisons](references/comparisons.md) to capture the caller's result and replay it on both revisions. |
-| | Resolve a dependency alert (including Socket) or upgrade a package | Trace the resolved package, make a compatible update, and check the actual consumer. [Dependency updates](references/dependencies.md) |
-| | Hill-climb an outcome over successive experiments | Use the [hill-climbing workflow](references/hill-climbing.md) to choose the next trial and decide which change to keep. |
+| Build | Simplify a nontrivial PR | Use `factory simplify`. Add `--push REMOTE` only if the user requests publication of each round. [Simplification procedure](references/simplify.md) |
+| Build | Refactor an implementation, or compare output or speed between two checkouts | Use [behavioral comparisons](references/comparisons.md) to capture the caller's result and replay it on both revisions. |
+| Build | Resolve a dependency alert (including Socket) or upgrade a package | Trace the resolved package, make a compatible update, and check the actual consumer. [Dependency updates](references/dependencies.md) |
+| Build | Hill-climb an outcome over successive experiments | Use the [hill-climbing workflow](references/hill-climbing.md) to choose the next trial and decide which change to keep. |
 | Verify | Run repeatable checks or get an independent review of a scoped diff | Use a frozen contract and the requested checks or review. [Local workflow](references/local.md) |
 | Ship | Write or revise a PR description | Use the [PR writing guide](references/pr-descriptions.md) and the target repository's template. |
-| | Prepare an existing PR for review or babysit one | Use the [PR review workflow](references/delivery.md#pr-review-workflow). |
-| | Build, babysit or land a stack of dependent PRs | Follow [stack delivery](references/stacks.md) for the requested endpoint and each PR's current base and head. |
+| Ship | Prepare an existing PR for review or babysit one | Use the [PR review workflow](references/delivery.md#pr-review-workflow). |
+| Ship | Build, babysit or land a stack of dependent PRs | Follow [stack delivery](references/stacks.md) for the requested endpoint and each PR's current base and head. |
 | Learn | Attach a real-world correction to a prior run | Use `factory outcome` with the relevant run and observed behavior. [Later outcomes](references/local.md#later-outcomes) |
-| | Write, revise or clean up documentation | Use the [Factory writing guide](references/documentation.md). |
+| Learn | Write, revise or clean up documentation | Use the [Factory writing guide](references/documentation.md). |
 
 For a check-only request, run the local checks. If the request requires independent review, include the review step. For verification-only and review-only requests, report the requested results and stop.
 
