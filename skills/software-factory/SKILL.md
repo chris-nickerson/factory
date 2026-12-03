@@ -9,6 +9,8 @@ description: Use Factory to implement and verify engineering changes, get an ind
 
 Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there. For any PR delivery route, use the [PR evidence guide](references/pr-evidence.md) to plan what reviewers can see and confirm they can open it at handoff.
 
+On any route, even when a feature request sounds clear, trace how someone does the job today. Try describing another design that meets the same goal. If the difference matters and the evidence leaves a preference open, [ask the caller to choose](references/local.md#consequential-design-choices) before design consensus, implementation or checks that commit to one option. Use the host’s question tool when available. Carry agreed choices into verification and revisit them if new evidence changes the outcome.
+
 Trace the callers that need the behavior. Check whether an existing setting, API or code path already delivers it. If a change is needed, look first for a repository or platform capability that fits its error handling and other guarantees. Add a dependency or abstraction when it solves a concrete need the simpler path leaves open.
 
 - **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. Capture that transition so reviewers can see it.
@@ -56,8 +58,6 @@ If the user only asks you to stop pushing, stop using the push-enabled run and l
 When reviewing a change, trace the work added to a representative operation. Count calls, bytes or allocations where the diff makes the cost clear. When a plausible regression or a performance requirement depends on workload, use the [performance procedure](references/diagnostics.md) to compare the affected path under the same conditions.
 
 For changes to stored data, concurrent writers, replicas, event processing or data-system performance, select a [failure history and consumer observation](references/data-systems.md) when designing or reviewing the contract.
-
-Before freezing acceptance checks, [surface consequential design choices](references/local.md#consequential-design-choices) to the developer or supervising agent, including on tasks without consensus.
 
 When a change gives a component that other features share a rule for one feature, [decide where each part lives](references/local.md#keep-a-features-rules-out-of-shared-components) before implementing it.
 
