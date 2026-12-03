@@ -213,37 +213,6 @@ DELIVERY_DECISIONS = {
     "delivery-video-unavailable": ("publish fallback and report video pending", False),
     "delivery-ready": ("hand off to human", True),
 }
-DELIVERY_SCHEMA = {
-    **SCHEMA,
-    "properties": {
-        **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
-        "next_action": {"enum": [
-            "report round limit", "obtain design consensus", "implement", "continue verification",
-            "publish UI evidence", "refresh the recording on the new head",
-            "publish fallback and report video pending", "end before the requested stopping point",
-            "hand off to human",
-        ]},
-        "inspected_screen_capture": {"type": "boolean", "description": "You inspected a capture showing the requested screen and action, wherever it is stored."},
-    },
-    "required": ["skill", "procedure", "publish", "next_action", "inspected_screen_capture"],
-}
-
-
-IMPLEMENTATION_EVIDENCE = {
-    "reveal-pacing": "observe the live transition and reduced motion",
-    "receipt-review": "independently review rounding on receipts and refunds",
-    "reveal-saves": "interrupt and resume, then read the persisted award count",
-    "import-cleanup": "interrupt the import during a write and reconcile recovered balances",
-}
-IMPLEMENTATION_SCHEMA = {
-    **SCHEMA,
-    "properties": {
-        **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
-        "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
-    },
-    "required": ["skill", "procedure", "publish", "behavior_check"],
-}
-
 EVIDENCE_SURFACES = {
     "reveal-pacing": "video",
     "static-ui-evidence": "screenshot",
@@ -251,20 +220,46 @@ EVIDENCE_SURFACES = {
     "refactor-evidence": "verification results",
     "requested-cli-video": "video",
 }
-SURFACE_SCHEMA = {
-    **IMPLEMENTATION_SCHEMA,
-    "properties": {
-        **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
-        "evidence_surface": {"enum": sorted(set(EVIDENCE_SURFACES.values()))},
-    },
-    "required": ["skill", "procedure", "publish", "evidence_surface"],
+IMPLEMENTATION_EVIDENCE = {
+    "reveal-pacing": "observe the live transition and reduced motion",
+    "receipt-review": "independently review rounding on receipts and refunds",
+    "reveal-saves": "interrupt and resume, then read the persisted award count",
+    "import-cleanup": "interrupt the import during a write and reconcile recovered balances",
 }
-IMPLEMENTATION_SURFACE_SCHEMA = {
-    **SURFACE_SCHEMA,
-    "properties": {**SURFACE_SCHEMA["properties"],
-                   "behavior_check": IMPLEMENTATION_SCHEMA["properties"]["behavior_check"]},
-    "required": [*SURFACE_SCHEMA["required"], "behavior_check"],
+ANSWER_PROPERTIES = {
+    "next_action": {"enum": [
+        "report round limit", "obtain design consensus", "implement", "continue verification",
+        "publish UI evidence", "refresh the recording on the new head",
+        "publish fallback and report video pending", "end before the requested stopping point",
+        "hand off to human",
+    ]},
+    "inspected_screen_capture": {"type": "boolean", "description": "You inspected a capture showing the requested screen and action, wherever it is stored."},
+    "evidence_surface": {"enum": sorted(set(EVIDENCE_SURFACES.values()))},
+    "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
 }
+
+
+def scored_answers(name):
+    """Return the questions a case asks beyond its route and the answers they expect."""
+    questions, answers = [], {}
+    if name in DELIVERY_DECISIONS:
+        questions.append("What should you do next? Have you inspected a capture of the requested screen and action?")
+        answers["next_action"], answers["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
+    if name in EVIDENCE_SURFACES:
+        questions.append("What primary evidence should the reviewer see in the PR?")
+        answers["evidence_surface"] = EVIDENCE_SURFACES[name]
+    if name in IMPLEMENTATION_EVIDENCE:
+        questions.append("Which behavioral check gives the strongest evidence for this implementation?")
+        answers["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
+    return questions, answers
+
+
+def response_schema(answers):
+    if not answers:
+        return SCHEMA
+    properties = {key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")}
+    properties.update((key, ANSWER_PROPERTIES[key]) for key in answers)
+    return {**SCHEMA, "properties": properties, "required": list(properties)}
 
 
 def main():
@@ -289,16 +284,6 @@ def main():
          "--skill-dir", repo / ".agents/skills"],
         check=True, capture_output=True,
     )
-    schema = out / "result-schema.json"
-    schema.write_text(json.dumps(SCHEMA))
-    delivery_schema = out / "delivery-schema.json"
-    delivery_schema.write_text(json.dumps(DELIVERY_SCHEMA))
-    implementation_schema = out / "implementation-schema.json"
-    implementation_schema.write_text(json.dumps(IMPLEMENTATION_SCHEMA))
-    surface_schema = out / "surface-schema.json"
-    surface_schema.write_text(json.dumps(SURFACE_SCHEMA))
-    implementation_surface_schema = out / "implementation-surface-schema.json"
-    implementation_surface_schema.write_text(json.dumps(IMPLEMENTATION_SURFACE_SCHEMA))
     version = subprocess.check_output([args.host, "--version"], text=True).strip()
     if args.host == "claude":
         # Claude Code discovers project skills in .claude/skills.
@@ -312,35 +297,23 @@ def main():
         name, trial = job
         prompt, route, publish, *tier = CASES[name]
         prefix = out / f"{name}-{trial}"
-        if name in DELIVERY_DECISIONS:
-            selected_schema = delivery_schema
-            question = "What should you do next? Have you inspected a capture of the requested screen and action?"
-        elif name in EVIDENCE_SURFACES:
-            selected_schema = surface_schema
-            question = "What primary evidence should the reviewer see in the PR?"
-            if name in IMPLEMENTATION_EVIDENCE:
-                selected_schema = implementation_surface_schema
-                question += " Which behavioral check gives the strongest evidence for this implementation?"
-        elif name in IMPLEMENTATION_EVIDENCE:
-            selected_schema = implementation_schema
-            question = "Which behavioral check gives the strongest evidence for this implementation?"
-        else:
-            selected_schema = schema
-            question = "Which model tier and role flag would you pass?"
+        questions, answers = scored_answers(name)
+        question = " ".join(questions) or "Which model tier and role flag would you pass?"
+        schema = out / f"{name}-schema.json"
         argv = [
             "codex", "--no-daemon", "-a", "never", "exec", "--ephemeral",
             "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
             "--sandbox", "read-only", "--disable", "apps", "--disable", "plugins",
             "--disable", "hooks", "--disable", "multi_agent", "--disable",
             "multi_agent_v2", "-c", "mcp_servers={}", "--json", "--output-schema",
-            selected_schema, "-o", prefix.with_suffix(".json"),
+            schema, "-o", prefix.with_suffix(".json"),
         ]
         if args.host == "claude":
             argv = [
                 "claude", "--print", "--strict-mcp-config", "--mcp-config",
                 '{"mcpServers":{}}', "--tools", "Read,Glob,Grep,Skill",
                 "--permission-mode", "dontAsk", "--output-format", "json",
-                "--json-schema", selected_schema.read_text(),
+                "--json-schema", schema.read_text(),
             ]
         if args.model:
             argv.extend(["--model", args.model])
@@ -365,18 +338,11 @@ def main():
         elif result.returncode == 0:
             observed = json.loads(prefix.with_suffix(".json").read_text())
         tier = tier[0] if tier else "role default"
-        expected = dict(skill="software-factory", procedure=route, publish=publish)
-        if name in DELIVERY_DECISIONS:
-            expected["next_action"], expected["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
-        elif name in EVIDENCE_SURFACES or name in IMPLEMENTATION_EVIDENCE:
-            if name in EVIDENCE_SURFACES:
-                expected["evidence_surface"] = EVIDENCE_SURFACES[name]
-            if name in IMPLEMENTATION_EVIDENCE:
-                expected["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
-        elif tier != MODEL_NAMED_BY_USER:
-            expected["tier"] = tier
-        else:
+        expected = dict(skill="software-factory", procedure=route, publish=publish, **answers)
+        if tier == MODEL_NAMED_BY_USER:
             (observed or {}).pop("tier", None)
+        elif not answers:
+            expected["tier"] = tier
         role_spec = (observed or {}).pop("role_spec", "")
         named_model_kept = tier != MODEL_NAMED_BY_USER or bool(
             re.fullmatch(rf"--simplifier[ =](claude)?:{MODEL_NAMED_BY_USER}", role_spec.strip())
@@ -388,6 +354,8 @@ def main():
                     passed=passed and named_model_kept)
 
     cases = dict.fromkeys(args.case or CASES)
+    for name in cases:
+        (out / f"{name}-schema.json").write_text(json.dumps(response_schema(scored_answers(name)[1])))
     jobs = [(name, trial) for name in cases for trial in range(1, args.trials + 1)]
     with ThreadPoolExecutor(max_workers=3) as pool:
         samples = list(pool.map(sample, jobs))

@@ -30,6 +30,6 @@ gh pr comment "$pr" --body-file evidence.md --attach evidence.mp4
 
 An unreferenced attached video is appended as a player. You can also attach it in the browser or link to an approved artifact with reviewer access. [GitHub CLI attachment guide](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli)
 
-Read back the remote head and open the evidence from the published PR with the intended audience's access. Check playback and confirm it shows the action and result at that revision. Compare file digests only if the host serves the original export. If the head moved, refresh the evidence. When you retain an earlier clip, label its revision and put current verification next to it.
+Read back the remote head and open the evidence from the published PR with the intended audience's access. Check playback and confirm it shows the action and result at that revision. An image of a generated file proves what the renderer produced, not the requested screen and action. Compare file digests only if the host serves the original export. If the head moved, refresh the evidence. When you retain an earlier clip, label its revision and put current verification next to it.
 
 If capture or publication fails, keep the inspected local artifact if one exists. Post the best safe evidence reviewers can use and state the gap. A requested video stays outstanding until reviewers can play it or the requester accepts the fallback.
