@@ -334,11 +334,11 @@ def finding(title, classification="Blocking"):
                 trigger=f"Trigger for {title}", fix=f"Fix for {title}")
 
 if 'Choose zero to two review lenses' in prompt:
-    result = {"lenses": ["testing"]}
+    result = {"lenses": ["completeness"]}
 elif "# Correctness, Error Handling & Types" in prompt:
     assert "# Analysis Standards" in prompt and "correct addition" in prompt
     result = {"findings": [finding("False claim"), finding("Narrow claim")]}
-elif "# Test Quality & Verification" in prompt:
+elif "# Completeness & Scope" in prompt:
     result = {"findings": [finding("Extra case", "Suggestion"), finding("Redundant case", "Suggestion")]}
 else:
     assert "# Finding Verification" in prompt and "steelman" in prompt
@@ -376,11 +376,11 @@ for event in [
                 self.assertEqual(self.cli("status", run, code=code)["review"], expected)
                 receipt = result["review_receipt"]
                 artifacts = Path(result["artifacts"])
-                self.assertEqual(receipt["lenses"], ["correctness", "testing"])
+                self.assertEqual(receipt["lenses"], ["correctness", "completeness"])
                 turns = receipt["turns"]
                 self.assertEqual(
                     [turn["name"] for turn in turns],
-                    ["select", "correctness", "testing", "verify-B1", "verify-B2", "verify-suggestions"],
+                    ["select", "correctness", "completeness", "verify-B1", "verify-B2", "verify-suggestions"],
                 )
                 sessions = {json.loads((artifacts / turn["receipt"]).read_text())["session_id"]
                             for turn in turns}

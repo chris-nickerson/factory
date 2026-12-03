@@ -8,7 +8,6 @@ PROMPTS = Path(__file__).resolve().parent.parent / "references" / "review-prompt
 LENSES = {
     "completeness": "Feature scope, missing sibling changes and requirements",
     "quality": "Code structure, API design and maintainability",
-    "testing": "Test gaps, fragile assertions and false confidence",
     "security": "Security, performance and operational risks",
     "reuse": "Duplication and simplification",
     "compliance": "Applicable repository rules",
