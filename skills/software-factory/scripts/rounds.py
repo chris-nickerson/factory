@@ -474,7 +474,7 @@ def execute(run, folder, recover=False, accepted_head=None):
                 record,
                 folder,
                 "repair",
-                "Implement the scoped repair you identified from the check results. "
+                "Implement the scoped repair identified in your assessment. Restore the prior behavior if its replacement cannot be verified. "
                 "The coordinator will rerun validation in this session.",
                 "",
             )
