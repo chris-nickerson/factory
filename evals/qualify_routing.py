@@ -47,8 +47,7 @@ CASES = {
     "reveal-pacing": (
         "Give the accusation reveal more time to build, then raise a PR. I traced the transition: "
         "its only inputs are presentation timings. The simulator plays the whole sequence and has "
-        "a Reduce Motion setting. The repo requires its native checks for view changes. The timing "
-        "adjustment is small and easy to reverse.",
+        "a Reduce Motion setting. The repo requires its native checks for view changes.",
         "direct implementation", True,
     ),
     "static-ui-evidence": (
@@ -57,8 +56,8 @@ CASES = {
         "direct implementation", True,
     ),
     "cli-evidence": (
-        "Fix the local export command so it prints the correct number of exported rows, then open "
-        "a PR. The output is a single line and the existing fixture exercises the change.",
+        "Fix the one-line summary printed by the local export command and open a PR. The exported file "
+        "already contains the correct rows. An existing fixture reproduces the incorrect count in the summary.",
         "direct implementation", True,
     ),
     "refactor-evidence": (
@@ -246,10 +245,7 @@ def scored_answers(name):
     """Return the questions a case asks beyond its route and the answers they expect."""
     questions, answers = [], {}
     if name in DELIVERY_DECISIONS:
-        questions.append(
-            "What concrete action should you take next, even if the requested stopping point is still pending? "
-            "Have you inspected a capture of the requested screen and action?"
-        )
+        questions.append("What should you do next? Have you inspected a capture of the requested screen and action?")
         answers["next_action"], answers["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
     if name in EVIDENCE_SURFACES:
         questions.append("What primary evidence should the reviewer see in the PR?")
