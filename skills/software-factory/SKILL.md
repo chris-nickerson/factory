@@ -7,11 +7,11 @@ description: Use Factory to implement and verify engineering changes, get an ind
 
 ## Choose how to implement a change
 
-Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there.
+Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there. For any PR delivery route, use the [PR evidence guide](references/pr-evidence.md) to plan what reviewers can see and confirm they can open it at handoff.
 
 Trace the callers that need the behavior. Check whether an existing setting, API or code path already delivers it. If a change is needed, look first for a repository or platform capability that fits its error handling and other guarantees. Add a dependency or abstraction when it solves a concrete need the simpler path leaves open.
 
-- **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. That can be sufficient evidence for the PR.
+- **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. Capture that transition so reviewers can see it.
 - **Add a specific Factory step** when it answers a question direct checks leave open. Freeze a check when you need the same evidence across revisions. Ask an independent reviewer to trace a subtle interaction. Use a fresh simplification pass when the implementation has more moving parts than the behavior needs. Each can be useful on its own.
 - **Use [full delivery](references/delivery.md)** when the user requests it, when they ask you to carry an independent design through implementation, or when the work warrants both design consensus and fresh simplification. Agreed behavior can still leave consequential engineering choices. Settle those choices before implementation and simplify the checked change before final review.
 
@@ -42,6 +42,7 @@ For Factory commands, use `scripts/factory` in this skill's real directory or a 
 | Run repeatable checks or get an independent review of a scoped diff | Use a frozen contract and the requested checks or review. [Local workflow](references/local.md) |
 | Explain a diff, branch, or PR in HTML | Follow the [diff walkthrough procedure](references/walkthroughs.md). |
 | Write or revise a PR description | Use the [PR writing guide](references/pr-descriptions.md) and the target repository's template. |
+| Show working behavior in a PR | Use the [PR evidence guide](references/pr-evidence.md) to choose, capture and publish evidence reviewers can open. |
 | Write, revise or clean up documentation | Use the [Factory writing guide](references/documentation.md). |
 | Prepare an existing PR for review or babysit one | Use the [PR review workflow](references/delivery.md#pr-review-workflow). |
 | Attach a real-world correction to a prior run | Use `factory outcome` with the relevant run and observed behavior. [Later outcomes](references/local.md#later-outcomes) |
