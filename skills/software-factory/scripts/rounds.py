@@ -224,7 +224,7 @@ def call_context(run, record, folder):
     )
 
 
-def assess_prompt(record, folder):
+def assess_prompt(run, record, folder):
     records = []
     for check in record["checks"]:
         with (folder / check["log"]).open("rb") as f:
@@ -236,7 +236,11 @@ def assess_prompt(record, folder):
         )
     return (
         "Assess the coordinator's check results for your changes. State the behavior covered, "
-        "what became simpler, and limitations. If satisfied, end with exactly STATUS: VERIFIED. "
+        f"what became simpler, and limitations. The agreed requirements are: {run['task']}\n"
+        "On the penultimate line write CONTRACT GAPS: followed by any required behavior this edit "
+        "removed, changed without approval, or touched without evidence of preservation. Write "
+        "CONTRACT GAPS: none when there are no such gaps. Unrelated limitations belong in the prose. "
+        "Only with no gaps and passing checks, end with exactly STATUS: VERIFIED. "
         "If a repair is needed, explain why and end with exactly STATUS: REPAIR. "
         "Use the reported exit codes and output below as your test evidence. Check scripts and logs "
         "can be outside the worktree. Do not open those paths. When the output does not identify "
@@ -325,10 +329,13 @@ def consume_call(run, record, folder, recover):
     record.update(session_id=session, model_reported=receipt.get("model_reported"))
     text = receipt["text"].strip()
     if call["kind"] == "assess":
-        last = text.splitlines()[-1] if text else ""
-        if last == "STATUS: VERIFIED" and all(c["exit"] == 0 for c in record["checks"]):
-            record["phase"] = "commit"
-        elif last in {"STATUS: REPAIR", "STATUS: VERIFIED"}:
+        lines = text.splitlines()
+        last = lines[-1] if lines else ""
+        gaps = lines[-2] if len(lines) >= 2 else ""
+        if last == "STATUS: VERIFIED" and gaps.startswith("CONTRACT GAPS: "):
+            passed = all(check["exit"] == 0 for check in record["checks"])
+            record["phase"] = "commit" if passed and gaps == "CONTRACT GAPS: none" else "repair"
+        elif last == "STATUS: REPAIR":
             record["phase"] = "repair"
         else:
             if not recover:
@@ -451,7 +458,7 @@ def execute(run, folder, recover=False, accepted_head=None):
                     "Candidate changed after checks. Inspect it before continuing."
                 )
             ensure_checked_working_inputs(run, record)
-            assessment = assess_prompt(record, folder)
+            assessment = assess_prompt(run, record, folder)
             check_branch(run)
             if rev(run["repo"], "HEAD") != record["input"]:
                 raise Pending("The checked-out revision changed before assessment.")

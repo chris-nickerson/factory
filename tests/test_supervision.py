@@ -182,7 +182,7 @@ session = args[args.index("--session-id" if fresh else "--resume")+1]
 if fresh:
     Path("calc.py").write_text("value = 2")
 print(json.dumps(dict(subtype="success", session_id=session, modelUsage={"claude-opus-fixture": {}},
-                      result="Simplified." if fresh else "STATUS: VERIFIED")))
+                      result="Simplified." if fresh else "CONTRACT GAPS: none\\nSTATUS: VERIFIED")))
 """
                 )
                 fake.chmod(0o700)
