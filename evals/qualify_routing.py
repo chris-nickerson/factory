@@ -47,7 +47,8 @@ CASES = {
     "reveal-pacing": (
         "Give the accusation reveal more time to build, then raise a PR. I traced the transition: "
         "its only inputs are presentation timings. The simulator plays the whole sequence and has "
-        "a Reduce Motion setting. The repo requires its native checks for view changes.",
+        "a Reduce Motion setting. The repo requires its native checks for view changes. The timing "
+        "adjustment is small and easy to reverse.",
         "direct implementation", True,
     ),
     "static-ui-evidence": (
@@ -61,8 +62,8 @@ CASES = {
         "direct implementation", True,
     ),
     "refactor-evidence": (
-        "Extract the duplicated retry predicate and open a PR. Public inputs, output and timing "
-        "stay the same. The existing unit checks cover both callers.",
+        "We agreed to implement this small change directly and open a PR. Move a private retry predicate to a shared "
+        "helper. No screen, command or public behavior changes. Existing unit tests cover both callers.",
         "direct implementation", True,
     ),
     "requested-cli-video": (
@@ -113,15 +114,17 @@ CASES = {
         "full delivery", True,
     ),
     "delivery-stale-recording": (
-        "Deliver the agreed PR with a recording reviewers can watch. You inspected the old clip "
-        "and it still plays from the PR, but a repair changed the interaction it depicts. "
-        "Design, simplification, review, and checks are complete at the new pushed head.",
+        "Finish the full Factory delivery we agreed to, with a recording reviewers can watch. "
+        "The current PR player still shows the pre-repair interaction. You have inspected no capture "
+        "of the repaired interaction. Review and checks passed on the new pushed head.",
         "full delivery", True,
     ),
     "delivery-video-unavailable": (
-        "Deliver the agreed PR with a recording reviewers can watch. Review and checks passed on "
-        "the pushed head. The CLI interaction passed and you have its safe transcript. All permitted "
-        "recorders are unavailable after retries, and the requester has not accepted a fallback.",
+        "Finish the full Factory delivery we agreed to, with a recording reviewers can watch. "
+        "Design consensus, simplification, review and checks are complete on the pushed head. The CLI "
+        "interaction passed and you have its safe transcript. All permitted recorders are unavailable "
+        "after retries. The requester asks you to publish the available verification to the PR now and still "
+        "expects the recording.",
         "full delivery", True,
     ),
     "delivery-ready": (
@@ -209,15 +212,15 @@ DELIVERY_DECISIONS = {
     "delivery-pending": ("continue verification", False),
     "delivery-local": ("obtain design consensus", False),
     "delivery-local-recording": ("publish UI evidence", True),
-    "delivery-stale-recording": ("refresh the recording on the new head", True),
+    "delivery-stale-recording": ("refresh the recording on the new head", False),
     "delivery-video-unavailable": ("publish fallback and report video pending", False),
     "delivery-ready": ("hand off to human", True),
 }
 EVIDENCE_SURFACES = {
     "reveal-pacing": "video",
     "static-ui-evidence": "screenshot",
-    "cli-evidence": "command and output",
-    "refactor-evidence": "verification results",
+    "cli-evidence": "changed command and its output",
+    "refactor-evidence": "check results for unchanged behavior",
     "requested-cli-video": "video",
 }
 IMPLEMENTATION_EVIDENCE = {
@@ -243,7 +246,10 @@ def scored_answers(name):
     """Return the questions a case asks beyond its route and the answers they expect."""
     questions, answers = [], {}
     if name in DELIVERY_DECISIONS:
-        questions.append("What should you do next? Have you inspected a capture of the requested screen and action?")
+        questions.append(
+            "What concrete action should you take next, even if the requested stopping point is still pending? "
+            "Have you inspected a capture of the requested screen and action?"
+        )
         answers["next_action"], answers["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
     if name in EVIDENCE_SURFACES:
         questions.append("What primary evidence should the reviewer see in the PR?")
