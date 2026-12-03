@@ -16,7 +16,7 @@ Today, Factory is an installable agent skill and a local CLI. The skill chooses 
 | Decide between designs or diagnose a hard problem | Have two models investigate independently, then compare the evidence behind their conclusions. |
 | Simplify a branch | Give fresh model sessions the branch, its constraints, and the checks it must pass. |
 | Upgrade a dependency or clear a scanner alert | Find which version the project actually installs and check the code that uses it. |
-| Review a change | Have a fresh session from a model that didn’t write the change review the scoped diff and back each finding with the case that triggers it. |
+| Review a change | Review the scoped diff with Correctness and up to two relevant specialists on the first round. Follow-up rounds use Correctness. Verify proposed blockers against the source before they can fail the run. |
 | Coordinate a migration across several branches | Show which pieces can start, which depend on earlier work, and which need fresh evidence when you pick the project back up. [Plan a multi-stage change](skills/software-factory/references/plans.md) |
 | Understand a diff | Get an offline HTML walkthrough that follows the behavior and links to the captured edits. [Diff walkthroughs](skills/software-factory/references/walkthroughs.md) |
 | Prepare a pull request | Explain the change, follow CI and review feedback, and fix confirmed issues. |
@@ -48,7 +48,7 @@ Open one of your repositories in a new coding-agent session, then ask for the ou
 
 ### Which model does which job
 
-Review, simplification and two-model decisions each run in a separate model session through an agent CLI you have installed. Factory supports Codex and Claude Code, and you can start it from either one. A review is worth more when the reviewer isn’t the model that wrote the change, so with both installed Factory has Claude simplify and Codex review, and pairs the two for a design or diagnosis. With one installed, everything still runs and Factory tells you which assurance is reduced, such as a review from the same vendor as the author.
+Factory runs each review, finding verification, simplification and discussion turn through an agent CLI you have installed. Factory supports Codex and Claude Code, and you can start it from either one. A review is worth more when the reviewer isn’t the model that wrote the change, so with both installed Factory has Claude simplify and Codex review, and pairs the two for a design or diagnosis. With one installed, everything still runs and Factory tells you which assurance is reduced, such as a review from the same vendor as the author.
 
 ```sh
 factory roles

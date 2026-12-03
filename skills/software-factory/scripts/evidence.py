@@ -11,6 +11,7 @@ import uuid
 
 from harness import ADAPTERS, run_turn
 import roles
+from review_findings import specialist_review
 from rounds import last_writer
 from supervision import captured_check as run_command
 from workspace import (
@@ -374,6 +375,14 @@ def review_writer(repo, policy):
     return None
 
 
+def record_review_identity(receipt, turn):
+    receipt.update(
+        session_id=turn["session_id"],
+        model_reported=turn.get("model_reported"),
+        model_identity=turn.get("model_identity"),
+    )
+
+
 def review(args):
     if args.timeout is not None:
         print(
@@ -465,11 +474,21 @@ def review(args):
             else "Inspect both git diff --cached BASE (base to index) and git diff (index to worktree), "
             "including staged hunks reversed by unstaged edits. "
         )
+        context = (
+            f"Inspect the full git diff against {base} scoped to "
+            f"{json.dumps(paths) if paths else 'the full checkout'} plus the listed untracked files. "
+            f"Read surrounding callers and applicable instructions. {inspect}"
+            "The runtime checks exercise the working tree.\n"
+        )
+        task = (
+            f"Task: {data['task']}\nRequirements: "
+            + json.dumps({k: c["expect"] for k, c in data["claims"].items()})
+            + f"\nBase to index:\n{staged}\nIndex to working tree:\n{unstaged}\nUntracked:\n{new}"
+        )
         prompt = (
-            "Perform a fresh read-only correctness and requirements review. Inspect the full git diff against "
-            f"{base} scoped to {json.dumps(paths) if paths else 'the full checkout'} plus the listed untracked files. Read surrounding callers and applicable instructions. "
-            f"{inspect}The runtime checks exercise the working tree. "
-            "For changed tests, identify the observable failure each adds or the guarantee a deletion "
+            "Perform a fresh read-only correctness and requirements review. "
+            + context
+            + "For changed tests, identify the observable failure each adds or the guarantee a deletion "
             "would lose. Flag redundant coverage or fragile assertions with a concrete example. "
             "If a change affects what a required check enforces, verify it still rejects a known "
             "violation and accepts valid input under the intended rule. "
@@ -489,36 +508,59 @@ def review(args):
             "If you cannot actually inspect the whole change, report BLOCKED. "
             "End with one line exactly: VERDICT: FINDINGS when any finding is Blocking, VERDICT: CLEAR when "
             "there are none or only Suggestions, or VERDICT: BLOCKED.\n"
-            f"Task: {data['task']}\nRequirements: "
-            + json.dumps({k: c["expect"] for k, c in data["claims"].items()})
-            + f"\nBase to index:\n{staged}\nIndex to working tree:\n{unstaged}\nUntracked:\n{new}"
+            + task
         )
         output = folder / f"review-{uuid.uuid4().hex}"
-        try:
-            result = run_turn(
+
+        def run_review_turn(directory, instructions):
+            if snapshot(repo) != subject:
+                raise RuntimeError("Workspace changed during review")
+            return run_turn(
                 binding["harness"],
                 repo=repo,
-                prompt=prompt,
+                prompt=instructions,
                 model=binding["model"],
                 selector=binding["selector"],
-                output_dir=output,
+                output_dir=directory,
             )
-            report = folder / f"{output.name}.md"
-            report.write_text(result["text"])
-            verdict = result["text"].strip().splitlines()[-1]
-            value = {"VERDICT: CLEAR": "CLEAR", "VERDICT: FINDINGS": "FINDINGS"}.get(
-                verdict, "BLOCKED"
+
+        def run_specialist(name, instructions):
+            directory = output / name
+            result = run_review_turn(
+                directory, f"Read-only review turn.\n{context}\n{instructions}\n\n{task}"
             )
+            if name == "correctness":
+                record_review_identity(receipt, result)
+            return result
+
+        try:
+            if args.single:
+                receipt["mode"] = "single"
+                result = run_review_turn(output, prompt)
+                record_review_identity(receipt, result)
+                report_text = result["text"]
+                verdict = report_text.strip().splitlines()[-1]
+                value = {"VERDICT: CLEAR": "CLEAR", "VERDICT: FINDINGS": "FINDINGS"}.get(
+                    verdict, "BLOCKED"
+                )
+            else:
+                completed_specialist_review = any(
+                    previous.get("mode") == "specialists"
+                    and previous["status"] in {"CLEAR", "FINDINGS"}
+                    for previous in data["reviews"]
+                )
+                value, report_text = specialist_review(
+                    run_specialist, receipt, output.name,
+                    select_optional=not completed_specialist_review,
+                )
+                report_text += f"\nVERDICT: {value}\n"
             if snapshot(repo) != subject:
                 value = "BLOCKED"
-            receipt.update(
-                status=value,
-                report=report.name,
-                sha256=file_digest(report),
-                session_id=result["session_id"],
-                model_reported=result.get("model_reported"),
-                model_identity=result.get("model_identity"),
-            )
+                receipt["reason"] = "Workspace changed during review"
+                report_text = "Workspace changed during review.\n\nVERDICT: BLOCKED\n"
+            report = output.with_suffix(".md")
+            report.write_text(report_text)
+            receipt.update(status=value, report=report.name, sha256=file_digest(report))
         except RuntimeError as exc:
             receipt.update(status="BLOCKED", reason=str(exc))
         write_json(folder / "state.json", data)
@@ -583,6 +625,11 @@ def register(sub):
             )
         if name == "review":
             parser.add_argument("--timeout", type=int, help=argparse.SUPPRESS)
+            parser.add_argument(
+                "--single",
+                action="store_true",
+                help="Run one general review without specialist or finding verification turns",
+            )
             roles.add_tier_option(parser)
             parser.add_argument(
                 "--reviewer",

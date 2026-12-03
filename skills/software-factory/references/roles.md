@@ -4,7 +4,7 @@ Factory hands three jobs to a separate model session: reviewing a change, simpli
 
 | Role | Job | What the harness must provide |
 | --- | --- | --- |
-| `reviewer` | Reviews the scoped diff in one fresh, read-only turn. | Read-only turns |
+| `reviewer` | Fills each fresh, read-only turn in a [scoped review](local.md#how-review-findings-affect-the-gate). | Read-only turns |
 | `simplifier` | Edits the branch, runs local tests, then assesses the check results. | Editing, a sandboxed shell, read-only turns and session resume |
 | `consensus-a`, `consensus-b` | Investigate independently, then answer each other. A opens the exchange. | Read-only turns and session resume |
 
