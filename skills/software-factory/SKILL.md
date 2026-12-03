@@ -21,7 +21,7 @@ Reassess as you learn. If a timing change turns out to control a save, exercise 
 
 ## Carry the request into execution
 
-Keep the goal, permitted actions and stopping point clear. When handing work to another session or starting a saved run, write an internal brief with the context it needs. Distinguish observations from hypotheses. Preserve exact errors, public contracts and verified constraints. Leave open implementation choices to the agent. Include comment and documentation review for code changes.
+Keep the goal, permitted actions and stopping point clear. When handing work to another session or starting a saved run, write an internal brief with the context it needs. Distinguish observations from hypotheses. Preserve exact errors, public contracts and verified constraints. For a code change, trace the caller’s actual entry point and the nearest existing check. Start with the missing behavior and leave implementation choices open. Before adding a test, say which plausible mistake the existing check would miss. Prefer a one-time probe when the question concerns this delivery alone. Include comment and documentation review for code changes.
 
 Pass the relevant brief with `--task` to `factory start`, `consensus` or `simplify`. When the user steers the task, carry forward requirements that still apply and start a new run if the saved task or checks conflict. Ask only when a remaining decision needs the user's judgment.
 

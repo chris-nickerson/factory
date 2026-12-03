@@ -25,7 +25,7 @@ if Path(sys.argv[0]).name == "claude":
         sys.exit(1)
     result = accept if key == "--resume" else proposal
     if prompt.startswith("Assess the coordinator"):
-        result = "STATUS: VERIFIED"
+        result = "CONTRACT GAPS: none\\nSTATUS: VERIFIED"
     print(json.dumps(dict(
         subtype="success", session_id=args[args.index(key) + 1],
         result=result,

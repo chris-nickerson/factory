@@ -45,8 +45,9 @@ if fresh and mode == "replace-file":
     Path("pkg/entry.txt").write_text("ready")
 with log.open("a") as stream:
     print(json.dumps({"session":session,"fresh":fresh,"mode":args[args.index("--permission-mode")+1],"prompt":prompt.decode()}),file=stream)
+gaps = "lost required output" if mode == "contract-gap" else "none"
 print(json.dumps({"subtype":"success","session_id":session,"modelUsage":{"claude-opus-fixture":{}},
-                  "result":"Candidate inspected." if fresh or b"Implement the scoped repair" in prompt else "Observed results.\\nSTATUS: VERIFIED"}))
+                  "result":"Candidate inspected." if fresh or b"Implement the scoped repair" in prompt else f"CONTRACT GAPS: {gaps}\\nSTATUS: VERIFIED"}))
 """
 
 
@@ -61,7 +62,7 @@ if fresh:
 with open(os.environ["FIXTURE_TURNS"], "a") as stream:
     print(json.dumps({"sandbox": args[args.index("--sandbox") + 1],
                       "model": args[args.index("--model") + 1]}), file=stream)
-text = "Candidate inspected." if fresh else "Observed results.\nSTATUS: VERIFIED"
+text = "Candidate inspected." if fresh else "CONTRACT GAPS: none\nSTATUS: VERIFIED"
 for event in ({"type": "thread.started", "thread_id": session},
               {"type": "item.completed", "item": {"type": "agent_message", "text": text}},
               {"type": "turn.completed"}):
@@ -414,7 +415,13 @@ class RoundsTests(unittest.TestCase):
         self.assertEqual(code, 0, complete)
 
     def test_incorrect_result_stops_despite_verified_claim(self):
-        with patch.dict(os.environ, FIXTURE_MODE="regression"):
+        self.assert_refused_checkpoint("regression")
+
+    def test_reported_contract_gap_stops_despite_passing_checks(self):
+        self.assert_refused_checkpoint("contract-gap")
+
+    def assert_refused_checkpoint(self, mode):
+        with patch.dict(os.environ, FIXTURE_MODE=mode):
             start = self.git("rev-parse", "HEAD")
             code, result = self.invoke(*self.start, "--push", "fixture")
         self.assertEqual(code, 2)
