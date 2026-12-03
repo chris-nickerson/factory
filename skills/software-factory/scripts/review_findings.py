@@ -144,7 +144,7 @@ def verify_findings(turn, name, findings, standards):
     return verified
 
 
-def specialist_review(run, receipt, output_name):
+def specialist_review(run, receipt, output_name, *, select_optional):
     def turn(name, instructions):
         receipt["turns"].append(
             dict(name=name, receipt=f"{output_name}/{name}/receipt.json")
@@ -156,7 +156,7 @@ def specialist_review(run, receipt, output_name):
     candidates = {classification: [] for classification in CLASSIFICATIONS}
     seen = set()
     try:
-        receipt["lenses"] = select_lenses(turn)
+        receipt["lenses"] = select_lenses(turn) if select_optional else ["correctness"]
         for lens in receipt["lenses"]:
             for finding in collect_findings(turn, lens, standards):
                 signature = tuple(finding.values())

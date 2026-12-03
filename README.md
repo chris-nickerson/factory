@@ -16,7 +16,7 @@ Today, Factory is an installable agent skill and a local CLI. The skill chooses 
 | Decide between designs or diagnose a hard problem | Have two models investigate independently, then compare the evidence behind their conclusions. |
 | Simplify a branch | Give fresh model sessions the branch, its constraints, and the checks it must pass. |
 | Upgrade a dependency or clear a scanner alert | Find which version the project actually installs and check the code that uses it. |
-| Review a change | Review the scoped diff with Correctness and up to two relevant specialists. Verify proposed blockers against the source before they can fail the run. |
+| Review a change | Review the scoped diff with Correctness and up to two relevant specialists on the first round. Follow-up rounds use Correctness. Verify proposed blockers against the source before they can fail the run. |
 | Coordinate a migration across several branches | Show which pieces can start, which depend on earlier work, and which need fresh evidence when you pick the project back up. [Plan a multi-stage change](skills/software-factory/references/plans.md) |
 | Understand a diff | Get an offline HTML walkthrough that follows the behavior and links to the captured edits. [Diff walkthroughs](skills/software-factory/references/walkthroughs.md) |
 | Prepare a pull request | Explain the change, follow CI and review feedback, and fix confirmed issues. |

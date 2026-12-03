@@ -364,31 +364,39 @@ for event in [
         fake.chmod(0o755)
         self.env["PATH"] = str(bin_dir) + os.pathsep + self.env["PATH"]
         self.cli("check", run, code=2)
-        for verdict, expected, code in (
-            ("PARTIALLY VALID", "CLEAR", 0),
-            ("VALID", "FINDINGS", 1),
-            ("UNRESOLVED", "BLOCKED", 2),
+        for verdict, expected, code, first_round in (
+            ("UNRESOLVED", "BLOCKED", 2, True),
+            ("VALID", "FINDINGS", 1, True),
+            ("PARTIALLY VALID", "CLEAR", 0, False),
         ):
             with self.subTest(verdict=verdict):
+                if not first_round:
+                    (self.repo / "maths.py").write_text("def add(a,b): return b+a\n")
+                    self.cli("check", run, code=2)
                 self.env["FIXTURE_VERDICT"] = verdict
                 result = self.cli("review", run, "--model", "gpt-fixture", code=code)
                 self.assertEqual(result["review"], expected)
                 self.assertEqual(self.cli("status", run, code=code)["review"], expected)
                 receipt = result["review_receipt"]
                 artifacts = Path(result["artifacts"])
-                self.assertEqual(receipt["lenses"], ["correctness", "completeness"])
+                expected_turns = ["correctness", "verify-B1", "verify-B2"]
+                expected_lenses = ["correctness"]
+                if first_round:
+                    expected_turns = [
+                        "select", "correctness", "completeness",
+                        "verify-B1", "verify-B2", "verify-suggestions",
+                    ]
+                    expected_lenses.append("completeness")
+                self.assertEqual(receipt["lenses"], expected_lenses)
                 turns = receipt["turns"]
-                self.assertEqual(
-                    [turn["name"] for turn in turns],
-                    ["select", "correctness", "completeness", "verify-B1", "verify-B2", "verify-suggestions"],
-                )
+                self.assertEqual([turn["name"] for turn in turns], expected_turns)
                 sessions = {json.loads((artifacts / turn["receipt"]).read_text())["session_id"]
                             for turn in turns}
                 self.assertEqual(len(sessions), len(turns))
                 report = (artifacts / receipt["report"]).read_text()
                 self.assertNotIn("False claim", report)
                 self.assertNotIn("Redundant case", report)
-                self.assertIn("Extra case", report)
+                self.assertEqual("Extra case" in report, first_round)
                 section = {"CLEAR": "Suggestions", "FINDINGS": "Blockers",
                            "BLOCKED": "Unresolved blockers"}[expected]
                 self.assertIn("Narrow claim", report.split(f"## {section}", 1)[1].split("\n## ", 1)[0])

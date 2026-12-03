@@ -544,7 +544,15 @@ def review(args):
                     verdict, "BLOCKED"
                 )
             else:
-                value, report_text = specialist_review(run_specialist, receipt, output.name)
+                completed_specialist_review = any(
+                    previous.get("mode") == "specialists"
+                    and previous["status"] in {"CLEAR", "FINDINGS"}
+                    for previous in data["reviews"]
+                )
+                value, report_text = specialist_review(
+                    run_specialist, receipt, output.name,
+                    select_optional=not completed_specialist_review,
+                )
                 report_text += f"\nVERDICT: {value}\n"
             if snapshot(repo) != subject:
                 value = "BLOCKED"

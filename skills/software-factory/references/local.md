@@ -101,7 +101,9 @@ After an interrupted or failed run, use `factory check "$run" --remaining` to re
 
 ### How review findings affect the gate
 
-`factory review RUN_ID` always runs Correctness. A separate selection turn examines the scoped diff and task and chooses up to two of Completeness, Quality, Security, Reuse and Compliance. Each specialist reads the same scope in a fresh, read-only session. [Reviewer role and model selection](roles.md#how-factory-chooses-a-default)
+`factory review RUN_ID` always runs Correctness. On the first round, a separate selection turn examines the scoped diff and task and chooses up to two of Completeness, Quality, Security, Reuse and Compliance. Each specialist reads the same scope in a fresh, read-only session. [Reviewer role and model selection](roles.md#how-factory-chooses-a-default)
+
+After a specialist review returns `CLEAR` or `FINDINGS`, later rounds of that saved run use Correctness only and still verify findings. If the first attempt is blocked, retry it with specialist selection.
 
 A fresh verifier traces each proposed blocker to its source and tests the strongest case for and against it. One separate turn verifies suggestions together. Factory drops false positives and reports confirmed findings at their verified severity. A confirmed blocker yields `FINDINGS`. If no blocker is confirmed and any proposed blocker remains unresolved, the result is `BLOCKED`. Otherwise the result is `CLEAR`. Unresolved suggestions are reported as such and are advisory.
 
