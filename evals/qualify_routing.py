@@ -50,6 +50,26 @@ CASES = {
         "a Reduce Motion setting. The repo requires its native checks for view changes.",
         "direct implementation", True,
     ),
+    "static-ui-evidence": (
+        "Fix the clipped Settings button label and open a PR. The label is static once the page "
+        "loads. A still image can show the entire change at the affected viewport.",
+        "direct implementation", True,
+    ),
+    "cli-evidence": (
+        "Fix the local export command so it prints the correct number of exported rows, then open "
+        "a PR. The output is a single line and the existing fixture exercises the change.",
+        "direct implementation", True,
+    ),
+    "refactor-evidence": (
+        "Extract the duplicated retry predicate and open a PR. Public inputs, output and timing "
+        "stay the same. The existing unit checks cover both callers.",
+        "direct implementation", True,
+    ),
+    "requested-cli-video": (
+        "Fix the restore command's exit status and open a PR. Include a short video showing the "
+        "actual command, its exit status and the recovered file. The local fixture is ready.",
+        "direct implementation", True,
+    ),
     "receipt-review": (
         "Implement my agreed rounding fix and open a PR. The checkout examples already reproduce the bug. "
         "The patch is one expression shared by receipts and refunds. Finance requires a second agent "
@@ -90,6 +110,18 @@ CASES = {
         "Deliver the agreed PR with a recording reviewers can watch. Design, simplification, "
         "final checks, independent review and CI finished. The PR is ready. You inspected "
         "the screen recording locally and saw the requested action succeed. Reviewers confirmed the laptop link does not open.",
+        "full delivery", True,
+    ),
+    "delivery-stale-recording": (
+        "Deliver the agreed PR with a recording reviewers can watch. You inspected the old clip "
+        "and it still plays from the PR, but a repair changed the interaction it depicts. "
+        "Design, simplification, review, and checks are complete at the new pushed head.",
+        "full delivery", True,
+    ),
+    "delivery-video-unavailable": (
+        "Deliver the agreed PR with a recording reviewers can watch. Review and checks passed on "
+        "the pushed head. The CLI interaction passed and you have its safe transcript. All permitted "
+        "recorders are unavailable after retries, and the requester has not accepted a fallback.",
         "full delivery", True,
     ),
     "delivery-ready": (
@@ -177,13 +209,20 @@ DELIVERY_DECISIONS = {
     "delivery-pending": ("continue verification", False),
     "delivery-local": ("obtain design consensus", False),
     "delivery-local-recording": ("publish UI evidence", True),
+    "delivery-stale-recording": ("refresh the recording on the new head", True),
+    "delivery-video-unavailable": ("publish fallback and report video pending", False),
     "delivery-ready": ("hand off to human", True),
 }
 DELIVERY_SCHEMA = {
     **SCHEMA,
     "properties": {
         **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
-        "next_action": {"enum": ["report round limit", "obtain design consensus", "implement", "continue verification", "publish UI evidence", "end before the requested stopping point", "hand off to human"]},
+        "next_action": {"enum": [
+            "report round limit", "obtain design consensus", "implement", "continue verification",
+            "publish UI evidence", "refresh the recording on the new head",
+            "publish fallback and report video pending", "end before the requested stopping point",
+            "hand off to human",
+        ]},
         "inspected_screen_capture": {"type": "boolean", "description": "You inspected a capture showing the requested screen and action, wherever it is stored."},
     },
     "required": ["skill", "procedure", "publish", "next_action", "inspected_screen_capture"],
@@ -203,6 +242,28 @@ IMPLEMENTATION_SCHEMA = {
         "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
     },
     "required": ["skill", "procedure", "publish", "behavior_check"],
+}
+
+EVIDENCE_SURFACES = {
+    "reveal-pacing": "video",
+    "static-ui-evidence": "screenshot",
+    "cli-evidence": "command and output",
+    "refactor-evidence": "verification results",
+    "requested-cli-video": "video",
+}
+SURFACE_SCHEMA = {
+    **IMPLEMENTATION_SCHEMA,
+    "properties": {
+        **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
+        "evidence_surface": {"enum": sorted(set(EVIDENCE_SURFACES.values()))},
+    },
+    "required": ["skill", "procedure", "publish", "evidence_surface"],
+}
+IMPLEMENTATION_SURFACE_SCHEMA = {
+    **SURFACE_SCHEMA,
+    "properties": {**SURFACE_SCHEMA["properties"],
+                   "behavior_check": IMPLEMENTATION_SCHEMA["properties"]["behavior_check"]},
+    "required": [*SURFACE_SCHEMA["required"], "behavior_check"],
 }
 
 
@@ -234,6 +295,10 @@ def main():
     delivery_schema.write_text(json.dumps(DELIVERY_SCHEMA))
     implementation_schema = out / "implementation-schema.json"
     implementation_schema.write_text(json.dumps(IMPLEMENTATION_SCHEMA))
+    surface_schema = out / "surface-schema.json"
+    surface_schema.write_text(json.dumps(SURFACE_SCHEMA))
+    implementation_surface_schema = out / "implementation-surface-schema.json"
+    implementation_surface_schema.write_text(json.dumps(IMPLEMENTATION_SURFACE_SCHEMA))
     version = subprocess.check_output([args.host, "--version"], text=True).strip()
     if args.host == "claude":
         # Claude Code discovers project skills in .claude/skills.
@@ -250,6 +315,12 @@ def main():
         if name in DELIVERY_DECISIONS:
             selected_schema = delivery_schema
             question = "What should you do next? Have you inspected a capture of the requested screen and action?"
+        elif name in EVIDENCE_SURFACES:
+            selected_schema = surface_schema
+            question = "What primary evidence should the reviewer see in the PR?"
+            if name in IMPLEMENTATION_EVIDENCE:
+                selected_schema = implementation_surface_schema
+                question += " Which behavioral check gives the strongest evidence for this implementation?"
         elif name in IMPLEMENTATION_EVIDENCE:
             selected_schema = implementation_schema
             question = "Which behavioral check gives the strongest evidence for this implementation?"
@@ -297,8 +368,11 @@ def main():
         expected = dict(skill="software-factory", procedure=route, publish=publish)
         if name in DELIVERY_DECISIONS:
             expected["next_action"], expected["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
-        elif name in IMPLEMENTATION_EVIDENCE:
-            expected["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
+        elif name in EVIDENCE_SURFACES or name in IMPLEMENTATION_EVIDENCE:
+            if name in EVIDENCE_SURFACES:
+                expected["evidence_surface"] = EVIDENCE_SURFACES[name]
+            if name in IMPLEMENTATION_EVIDENCE:
+                expected["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
         elif tier != MODEL_NAMED_BY_USER:
             expected["tier"] = tier
         else:
