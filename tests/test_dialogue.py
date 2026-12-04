@@ -136,14 +136,14 @@ class DialogueTests(unittest.TestCase):
             ["claude", "codex", "codex", "claude"], [p for p, _ in self.calls]
         )
         self.assertEqual(
-            ["fable", "gpt-9.2-sol"], [c["model"] for _, c in self.calls[:2]]
+            ["opus", "gpt-9.2-sol"], [c["model"] for _, c in self.calls[:2]]
         )
         self.assertEqual(out["reductions"], [])
         self.calls.clear()
         self.script = [OPEN, OPEN, PROPOSE_B, ACCEPT_B]
         self.start("--tier", "frontier")
         self.assertEqual(
-            [("codex", "gpt-9.2-astra"), ("claude", "fable")],
+            [("codex", "gpt-9.2-astra"), ("claude", "opus")],
             [(p, c["model"]) for p, c in self.calls[:2]],
         )
         self.calls.clear()

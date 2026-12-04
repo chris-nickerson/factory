@@ -50,11 +50,11 @@ A tier names how capable a model the role needs, so the same request works on an
 
 | Tier | Use it for | Default for |
 | --- | --- | --- |
-| `frontier` | The most capable family. One turn carries the whole judgment. | `reviewer` |
-| `standard` | A cheaper family for work that repeats across turns and rounds. | `simplifier`, `consensus-a`, `consensus-b` |
+| `frontier` | A family for work where one turn carries the whole judgment. | `reviewer` |
+| `standard` | A family for work that repeats across turns and rounds. | `simplifier`, `consensus-a`, `consensus-b` |
 | `default` | Whatever model the harness itself would choose. Factory passes no model. | |
 
-Choose the tier for each run from the task, the way you choose a round count. Pass `--tier frontier` to raise every role the command fills, or put a tier in one role's spec.
+Choose the tier for each run from the task, the way you choose a round count. Pass `--tier frontier` to select that tier for every role the command fills, or put a tier in one role's spec.
 
 | The task | Tier |
 | --- | --- |
