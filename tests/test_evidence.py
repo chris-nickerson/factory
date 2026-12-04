@@ -438,9 +438,9 @@ for event in [
         fake.write_text(
             "#!/usr/bin/env python3\nimport sys,json\ns=sys.stdin.read()\nargs=sys.argv\n"
             "assert '+def add(a,b): return 123' in s and '+def add(a,b): return a+b' in s and 'notes.txt' in s\n"
-            "assert 'Bash' not in ' '.join(args) and args[args.index('--model')+1]=='fable'\n"
+            "assert 'Bash' not in ' '.join(args) and args[args.index('--model')+1]=='opus'\n"
             "print(json.dumps({'subtype':'success','session_id':args[args.index('--session-id')+1],"
-            "'modelUsage':{'claude-fable-fixture':{}},"
+            "'modelUsage':{'claude-opus-fixture':{}},"
             "'result':json.dumps({'lenses':[]} if 'Choose zero to two' in s else {'findings':[]})}))\n"
         )
         fake.chmod(0o755)
@@ -452,7 +452,7 @@ for event in [
         self.assertIn("shares a vendor with the hosting session", report["review_reductions"][0])
         receipt = report["review_receipt"]
         self.assertEqual(receipt["reviewer"]["selector"], "frontier")
-        self.assertEqual(receipt["model_reported"], "claude-fable-fixture")
+        self.assertEqual(receipt["model_reported"], "claude-opus-fixture")
         self.assertEqual(receipt["model_identity"], "matched")
         self.assertEqual(self.cli("status", run)["review_reductions"], report["review_reductions"])
 

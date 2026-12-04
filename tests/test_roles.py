@@ -148,7 +148,7 @@ class RoleTests(unittest.TestCase):
     def test_model_follows_the_harness_it_was_written_for(self):
         use_machine(self, "codex", "claude")
         self.configure('[roles]\nsimplifier = "claude:sonnet"\n')
-        self.assertEqual(self.simplifier(":frontier"), ("claude", "fable"))
+        self.assertEqual(self.simplifier(":frontier"), ("claude", "opus"))
         self.assertEqual(self.simplifier("claude"), ("claude", "sonnet"))
         self.assertEqual(self.simplifier("codex"), ("codex", "gpt-9.2-sol"))
         self.configure('[roles]\nsimplifier = ":frontier"\n')
@@ -217,7 +217,7 @@ class RoleTests(unittest.TestCase):
         )
         self.assertEqual(
             [p[:2] for p in self.pair(a=":frontier", b="codex")],
-            [("claude", "fable"), ("codex", "gpt-9.2-sol")],
+            [("claude", "opus"), ("codex", "gpt-9.2-sol")],
         )
         same = self.pair(a="claude:standard", b="claude:opus")
         self.assertIn("Same-model consensus", same[1][2][0])
