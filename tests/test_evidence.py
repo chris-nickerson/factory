@@ -238,6 +238,31 @@ class FactoryTests(unittest.TestCase):
         )
         self.cli("check", run, code=1)
 
+    def test_tracked_link_binds_only_the_linked_ignored_directory(self):
+        (self.repo / ".gitignore").write_text("node_modules/\n")
+        link = self.repo / "skill"
+        link.symlink_to("node_modules/pkg/skill")
+        self.git("add", ".gitignore", "skill")
+        self.git("commit", "-qm", "link packaged skill")
+        (self.repo / "maths.py").write_text("def add(a,b): return a+b\n")
+        run = self.start()
+        self.cli("check", run)
+        link.resolve().mkdir(parents=True)
+        reference = link / "reference.md"
+        reference.write_text("installed")
+        self.assertEqual(
+            self.cli("status", run, code=2)["claims"]["sum"]["status"], "STALE"
+        )
+        self.cli("check", run)
+        (link.resolve().parent / "other.md").write_text("unrelated")
+        self.assertEqual(self.cli("status", run)["status"], "VERIFIED")
+        reference.write_text("updated")
+        self.assertEqual(
+            self.cli("status", run, code=2)["claims"]["sum"]["status"], "STALE"
+        )
+        (link / "nested").symlink_to(self.home)
+        self.assertIn("Cannot verify entry", self.cli("status", run, code=2)["error"])
+
     def test_review_rejects_hidden_index_flags(self):
         run = self.start(extra=("--require-review",))
         self.git("update-index", "--assume-unchanged", "maths.py")
