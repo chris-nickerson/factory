@@ -14,3 +14,5 @@ For any change to docs, agent instructions, help or comments, use the [Factory w
 In the pull request, describe what you observed and which case would fail without the change. List the checks you ran. If the change affects model behavior or host integration, include the live results. Keep generated receipts and credentials out of the pull request. A code owner reviews changes before merge.
 
 Run `python3 -B evals/qualify_upgrade.py /path/to/older/factory` to exercise the older installer and CLI in a disposable home. Run `python3 -B evals/qualify_routing.py /path/to/new/results --host codex` or `--host claude` with that CLI signed in to sample procedure selection from a clean project. The routing eval runs live model calls and records their decisions without running the selected procedures.
+
+Add `--rehearse` to capture the agent's next message with no answer choices. Use `--case` to select a scenario. Read the replies and traces in the results directory to judge when the agent surfaces the expected action.
