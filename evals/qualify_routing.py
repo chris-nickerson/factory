@@ -297,7 +297,7 @@ def main():
         parser.error("--trials must be positive")
     if not args.rehearse and any(case in REHEARSALS for case in args.case or []):
         parser.error("Rehearsal cases require --rehearse")
-    cases = dict.fromkeys(args.case or (REHEARSALS if args.rehearse else CASES))
+    cases = dict.fromkeys(args.case or ([*REHEARSALS, "refactor-evidence"] if args.rehearse else CASES))
     out = args.output.resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     repo = out / "project"
@@ -333,10 +333,11 @@ def main():
             argv = [
                 "claude", "--print", "--strict-mcp-config", "--mcp-config",
                 '{"mcpServers":{}}', "--tools", "Read,Glob,Grep,Skill",
-                "--allowedTools", "Read,Glob,Grep,Skill",
                 "--permission-mode", "dontAsk", "--output-format", "json",
             ]
         if args.rehearse:
+            if args.host == "claude":
+                argv.extend(["--allowedTools", "Read,Glob,Grep,Skill"])
             instruction = (
                 "Read the installed skill as needed and respond as you would to the user at this point. "
                 "Give only the next user-facing message. This is a read-only rehearsal. "
@@ -372,7 +373,7 @@ def main():
             if result.returncode == 0:
                 if args.host == "claude":
                     response = json.loads(prefix.with_suffix(".jsonl").read_text()).get("result")
-                else:
+                elif reply.is_file():
                     response = reply.read_text()
             return dict(case=name, trial=trial, response=response, cli_exit=result.returncode)
 

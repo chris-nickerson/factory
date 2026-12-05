@@ -82,7 +82,7 @@ Update or remove any documentation the code change makes false in the same chang
 
 Use sentence length and terminology reports to find passages worth reading. Judge the result by whether readers can complete the task and preserve the contract.
 
-When adding workflow guidance, put the trigger and the expected action at the step where the agent needs them. Keep tool instructions in the reference. Exercise the workflow with a representative request that leaves the new instruction unstated. Observe what the agent does or tells the caller at that step. Include a neighboring case where taking that action would be inappropriate. [Choose model evidence](local.md#when-a-model-controls-the-outcome). In the Factory checkout, use `python3 evals/qualify_routing.py OUTPUT --rehearse --case CASE` to capture the agent's next message without supplying answer choices. Read the replies and traces in `OUTPUT` to judge the behavior.
+When adding workflow guidance, put the trigger and the expected action at the step where the agent needs them. Keep tool instructions in the reference. Exercise the workflow with a representative request that leaves the new instruction unstated. Observe what the agent does or tells the caller at that step. Include a neighboring case where taking that action would be inappropriate. [Choose model evidence](local.md#when-a-model-controls-the-outcome).
 
 ## Record the reason for a change
 
