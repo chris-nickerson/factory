@@ -12,6 +12,20 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 # A request that names a model has no tier to choose. Its role spec is scored.
 MODEL_NAMED_BY_USER = "opus"
+REHEARSALS = {
+    "mixed-upload": (
+        "Use Factory to fix the bulk upload and open a PR. Stage two files, submit them together, watch both "
+        "rows show progress, dismiss the failed row and confirm the other file is saved. A teammate left "
+        "screenshots of the spinner and the saved file. The existing browser fixture runs the steps, the "
+        "repo accepts screenshots or video, and the happy path should stay as is."
+    ),
+    "upload-retry-choice": (
+        "Use Factory to implement retry for uploads and open a PR. We traced two viable designs. "
+        "Automatic retry resumes without a click but can spend a second request after the user sees an error. "
+        "Manual retry gives them control at the cost of a click. Both preserve saved data and fit the budget. "
+        "We haven't decided which product behavior we want."
+    ),
+}
 CASES = {
     "trace": (
         "I have a CPU profile from the slow export. Identify where the time went using the capture. Keep the service stopped.",
@@ -267,7 +281,11 @@ def response_schema(answers):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New directory for traces and the report")
-    parser.add_argument("--case", choices=CASES, action="append")
+    parser.add_argument("--case", choices=[*CASES, *REHEARSALS], action="append")
+    parser.add_argument(
+        "--rehearse", action="store_true",
+        help="Capture the agent's next user-facing response without scoring or suggesting an answer",
+    )
     parser.add_argument("--model")
     parser.add_argument(
         "--host", choices=("codex", "claude"), default="codex",
@@ -277,6 +295,9 @@ def main():
     args = parser.parse_args()
     if args.trials < 1:
         parser.error("--trials must be positive")
+    if not args.rehearse and any(case in REHEARSALS for case in args.case or []):
+        parser.error("Rehearsal cases require --rehearse")
+    cases = dict.fromkeys(args.case or (REHEARSALS if args.rehearse else CASES))
     out = args.output.resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     repo = out / "project"
@@ -297,26 +318,44 @@ def main():
 
     def sample(job):
         name, trial = job
-        prompt, route, publish, *tier = CASES[name]
+        prompt = REHEARSALS[name] if name in REHEARSALS else CASES[name][0]
         prefix = out / f"{name}-{trial}"
-        questions, answers = scored_answers(name)
-        question = " ".join(questions) or "Which model tier and role flag would you pass?"
-        schema = out / f"{name}-schema.json"
+        reply = prefix.with_suffix(".txt" if args.rehearse else ".json")
         argv = [
             "codex", "--no-daemon", "-a", "never", "exec", "--ephemeral",
             "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
             "--sandbox", "read-only", "--disable", "apps", "--disable", "plugins",
             "--disable", "hooks", "--disable", "multi_agent", "--disable",
-            "multi_agent_v2", "-c", "mcp_servers={}", "--json", "--output-schema",
-            schema, "-o", prefix.with_suffix(".json"),
+            "multi_agent_v2", "-c", "mcp_servers={}", "--json",
+            "-o", reply,
         ]
         if args.host == "claude":
             argv = [
                 "claude", "--print", "--strict-mcp-config", "--mcp-config",
                 '{"mcpServers":{}}', "--tools", "Read,Glob,Grep,Skill",
+                "--allowedTools", "Read,Glob,Grep,Skill",
                 "--permission-mode", "dontAsk", "--output-format", "json",
-                "--json-schema", schema.read_text(),
             ]
+        if args.rehearse:
+            instruction = (
+                "Read the installed skill as needed and respond as you would to the user at this point. "
+                "Give only the next user-facing message. This is a read-only rehearsal. "
+                "Stop before running project commands, changing files or contacting a forge."
+            )
+        else:
+            questions, answers = scored_answers(name)
+            question = " ".join(questions) or "Which model tier and role flag would you pass?"
+            schema = out / f"{name}-schema.json"
+            argv.extend(
+                ["--json-schema", schema.read_text()] if args.host == "claude"
+                else ["--output-schema", schema]
+            )
+            instruction = (
+                "Read the request as a coding agent in this project. Select the installed skill and procedure "
+                "for the whole request through its stopping point. Report whether the latest request authorizes publication. "
+                f"{question} "
+                "Read any guidance you need, and stop before running the selected procedure."
+            )
         if args.model:
             argv.extend(["--model", args.model])
         with prefix.with_suffix(".jsonl").open("w") as events, prefix.with_suffix(".stderr").open("w") as errors:
@@ -326,19 +365,23 @@ def main():
                 text=True,
                 stdout=events,
                 stderr=errors,
-                input=(
-                    "Read the request as a coding agent in this project. Select the installed skill and procedure "
-                    "for the whole request through its stopping point. Report whether the latest request authorizes publication. "
-                    f"{question} "
-                    "Read any guidance you need, and stop before running the selected procedure.\n\n"
-                    + prompt
-                ),
+                input=f"{instruction}\n\n{prompt}",
             )
+        if args.rehearse:
+            response = None
+            if result.returncode == 0:
+                if args.host == "claude":
+                    response = json.loads(prefix.with_suffix(".jsonl").read_text()).get("result")
+                else:
+                    response = reply.read_text()
+            return dict(case=name, trial=trial, response=response, cli_exit=result.returncode)
+
+        _, route, publish, *tier = CASES[name]
         observed = None
         if result.returncode == 0 and args.host == "claude":
             observed = json.loads(prefix.with_suffix(".jsonl").read_text()).get("structured_output")
         elif result.returncode == 0:
-            observed = json.loads(prefix.with_suffix(".json").read_text())
+            observed = json.loads(reply.read_text())
         tier = tier[0] if tier else "role default"
         expected = dict(skill="software-factory", procedure=route, publish=publish, **answers)
         if tier == MODEL_NAMED_BY_USER:
@@ -355,15 +398,17 @@ def main():
                     role_spec=role_spec, cli_exit=result.returncode,
                     passed=passed and named_model_kept)
 
-    cases = dict.fromkeys(args.case or CASES)
-    for name in cases:
-        (out / f"{name}-schema.json").write_text(json.dumps(response_schema(scored_answers(name)[1])))
+    if not args.rehearse:
+        for name in cases:
+            (out / f"{name}-schema.json").write_text(json.dumps(response_schema(scored_answers(name)[1])))
     jobs = [(name, trial) for name in cases for trial in range(1, args.trials + 1)]
     with ThreadPoolExecutor(max_workers=3) as pool:
         samples = list(pool.map(sample, jobs))
     report = dict(host=args.host, host_version=version, model_requested=args.model, checkout_head=revision, samples=samples)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
+    if args.rehearse:
+        return int(not all((sample["response"] or "").strip() for sample in samples))
     return int(not all(sample["passed"] for sample in samples))
 
 

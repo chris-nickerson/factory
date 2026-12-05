@@ -5,21 +5,25 @@ description: Use Factory to implement and verify engineering changes, get an ind
 
 # Software Factory
 
+## Carry decisions and evidence through delivery
+
+Use these steps on direct, targeted and full delivery. On resume, pick up the choices, promised evidence and open items in the existing brief.
+
+1. **Before committing to a design**, trace the caller's current path and find the repository rules. Compare viable approaches where they would materially change the experience, maintenance or recovery. If a consequential preference is still open, [ask the caller to choose](references/local.md#consequential-design-choices) and wait before consensus, edits or checks that depend on the answer. Use the host's question tool when available. Carry the answer into the brief and acceptance checks.
+2. **Before editing for a PR**, tell the caller what the reviewer should observe, how you will show it and where you will put it. Put that decision in the existing progress update and, when you save or hand off the task, in its brief. Plan the capture with the verification run. Use a short video when the sequence or timing is part of what the reviewer needs to see, or when requested. Use a screenshot for a still result, actual output for a command or API result, and check results for preserved behavior. Follow the repository's rules and the [PR evidence guide](references/pr-evidence.md).
+3. **Before handing off**, compare the result with the agreed choices and promised evidence. Revisit a decision if what you observe changes the trade-off. For a PR, confirm the published head and state, open its evidence through the PR and check what it shows on that revision. If evidence is stale, refresh it. If capture or publication fails, share the best safe evidence allowed and name the gap. Keep explicitly required evidence outstanding until reviewers can access it or the caller accepts a substitute.
+
 ## Choose how to implement a change
 
-Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there. For any PR delivery route, use the [PR evidence guide](references/pr-evidence.md) to plan what reviewers can see and confirm they can open it at handoff.
+Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. Check whether an existing setting, API or code path already delivers it. If a change is needed, look first for a repository or platform capability that fits its error handling and other guarantees. Add a dependency or abstraction when it solves a concrete need the simpler path leaves open.
 
-On any route, even when a feature request sounds clear, trace how someone does the job today. Try describing another design that meets the same goal. If the difference matters and the evidence leaves a preference open, [ask the caller to choose](references/local.md#consequential-design-choices) before design consensus, implementation or checks that commit to one option. Use the host’s question tool when available. Carry agreed choices into verification and revisit them if new evidence changes the outcome.
-
-Trace the callers that need the behavior. Check whether an existing setting, API or code path already delivers it. If a change is needed, look first for a repository or platform capability that fits its error handling and other guarantees. Add a dependency or abstraction when it solves a concrete need the simpler path leaves open.
-
-- **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. Capture that transition so reviewers can see it.
+- **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one.
 - **Add a specific Factory step** when it answers a question direct checks leave open. Freeze a check when you need the same evidence across revisions. Ask an independent reviewer to trace a subtle interaction. Use a fresh simplification pass when the implementation has more moving parts than the behavior needs. Each can be useful on its own.
 - **Use [full delivery](references/delivery.md)** when the user requests it, when they ask you to carry an independent design through implementation, or when the work warrants both design consensus and fresh simplification. Agreed behavior can still leave consequential engineering choices. Settle those choices before implementation and simplify the checked change before final review.
 
 For consequential work, tell the caller which route you chose and why before editing.
 
-Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work that no longer answers a question. Preserve explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains. For a PR, confirm its head and requested state on the forge.
+Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work that no longer answers a question. Preserve explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains.
 
 ## Carry the request into execution
 
