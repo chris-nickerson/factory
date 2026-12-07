@@ -40,9 +40,19 @@ A feature sometimes needs a guarantee from a component that other features share
 
 For example, an import must keep a copied file hidden from readers until its source record commits. Adding `import_job_id` to the file store's `write` puts the import's claim, retry and clean-up inside storage, and readers still need their own check. Instead, the store accepts an optional hold that only the importing writer passes, and one path rule tells every reader and writer which paths can be held. A rename that can't touch such a path makes no lookup.
 
+## Make implicit state machines explicit
+
+Code often runs a state machine nobody named. Booleans, optional fields and status strings that change together are the warning sign, such as `isLoading`, `error` and `data` on one screen, or `started_at`, `finished_at` and `retry_count` on one job. Each combination is a state, and some combinations should never happen.
+
+- List the states the feature actually has and the events that move between them. Check every place that writes one of the values.
+- Find the combinations the code can reach but no state names, such as a failed request that still shows old data, or a job finished twice after a retry.
+- Prefer one value that names the current state, with the data each state needs, and one place that applies transitions. Keep the flags only when every combination is valid.
+
+For example, a sync screen sets `syncing = true` and clears it on success. A failure sets `error` but leaves `syncing` on, so the spinner never stops. An enum with `idle`, `syncing`, `failed(error)` and `synced(date)` makes that combination impossible to write.
+
 ## Trace the change beyond the diff
 
-For a design with several writers, identify what each owns. Two independent jobs that record their progress in one file can overwrite each other's updates. Separate progress records may remove the need for coordination. If the jobs consume one shared budget, enforce that limit where the budget is updated and exercise competing writes. For stateful code, list the valid states and transitions before adding flags that callers must keep in sync.
+For a design with several writers, identify what each owns. Two independent jobs that record their progress in one file can overwrite each other's updates. Separate progress records may remove the need for coordination. If the jobs consume one shared budget, enforce that limit where the budget is updated and exercise competing writes.
 
 When changing a boundary, follow a value to the consumer whose behavior depends on it. A symbol search can miss a shell script parsing stdout, a released client decoding a field, or a cleanup handler running after cancellation. Identify the assumption that makes the change safe and exercise that consumer. For example, when adding progress output to a command, pipe its output through the existing JSON reader.
 

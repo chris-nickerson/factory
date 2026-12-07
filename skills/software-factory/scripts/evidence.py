@@ -494,6 +494,8 @@ def review(args):
             "violation and accepts valid input under the intended rule. "
             "Check whether a changed comment conceals a workaround or a dropped comment carried a "
             "public contract or external constraint. Report a concrete consequence at the affected symbol. "
+            "Look for implicit state machines. When flags, optional fields or status values change together, "
+            "name the states they encode and report a reachable combination that no state names. "
             "Check where new rules live. When a component other features share gains a parameter, branch or "
             "check named for one feature, say what general capability it should offer instead and what "
             "unrelated callers now pay, such as an extra query on every operation. "

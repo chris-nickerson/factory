@@ -65,6 +65,8 @@ For changes to stored data, concurrent writers, replicas, event processing or da
 
 When a change gives a component that other features share a rule for one feature, [decide where each part lives](references/local.md#keep-a-features-rules-out-of-shared-components) before implementing it.
 
+When implementing or reviewing code that tracks one process in several flags or optional fields, [make the state machine explicit](references/local.md#make-implicit-state-machines-explicit) before adding another flag.
+
 When implementing or reviewing a change, [choose which tests to keep](references/local.md#choose-which-tests-to-keep). Name the regression that existing coverage would miss before expanding the suite.
 
 When selecting simplification, pass the number of useful independent passes with `--rounds`. A focused cleanup can take one pass. If several interacting parts need successive fresh reads, choose more. Finish the selected rounds. Keep the default [model tier](references/roles.md#choose-a-model-tier) for routine work. Use `--tier frontier` for consensus or simplification when the design is hard, explanations compete or a missed defect would be costly.
