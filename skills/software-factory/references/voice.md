@@ -72,11 +72,25 @@ A title or heading is the first thing the reader sees, so it gets the same care 
 
 | What you're writing | How the voice applies |
 | --- | --- |
-| A reply or handoff | Start with what happened or what you found, in paragraphs and in the first person. Put each remaining fact where it bears on something: the branch beside the change, an untested case beside the reasoning that leaves it open. Don't end on a list of what you haven't done. |
+| A reply, progress update or handoff | [Put the result or the reader's next action first](#put-the-result-or-the-readers-next-action-first). |
 | A walkthrough or explanation | The real situation first, one example carried through, the sequence in notation, the failing case before the working one. In a walkthrough, keep each step to the one idea a reader needs before reading its code, usually one short paragraph. |
 | A pull request description | Lead with who hit the problem and what they saw. Follow the [PR writing guide](pr-descriptions.md). |
 | Instructions, including skill files | Speak to the person doing the work, in the order they do it. Fold conditions into sentences rather than bold labels, and put each command on its own line in a code block. |
 | A reference fact or error message | The exact fact or failure first, then what the reader can do. |
+
+### Put the result or the reader's next action first
+
+Open with the answer, the result you verified or the action the reader needs to take. Put a requested command or path where the reader can use it immediately. On a return to unfinished work, give enough state to resume in one or two sentences. Name what is done and what is running or blocked. Keep the relevant PR, file or error beside the claim it supports.
+
+When only the reader can unblock the work, give the smallest action that will do it and say what you will do after. Keep carrying out authorized steps you can do yourself. If the work is complete, end with the result or its evidence. Give an estimate when it helps the reader decide whether to wait or return later, and base the range on a measurement or a known dependency.
+
+When the reader has several actions to take, give them a short numbered sequence in the order they can do it. Group long findings by what the reader would do with them, and keep every material finding. Give a requested explanation enough room to follow the mechanism.
+
+For example, if a latency investigation is waiting on a dashboard, say what you found and name the access you need.
+
+> Please grant read access to the Checkout Latency dashboard. The trace shows the request spent four seconds waiting for Postgres. With dashboard access, I can check whether other requests slowed down at the same time.
+
+The guidance for replies and handoffs draws on [i-have-adhd](https://github.com/ayghri/i-have-adhd/blob/main/skills/i-have-adhd/SKILL.md).
 
 ## Reread it as a critic
 
