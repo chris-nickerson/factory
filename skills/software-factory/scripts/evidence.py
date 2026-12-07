@@ -488,8 +488,9 @@ def review(args):
         prompt = (
             "Perform a fresh read-only correctness and requirements review. "
             + context
-            + "For changed tests, identify the observable failure each adds or the guarantee a deletion "
-            "would lose. Flag redundant coverage or fragile assertions with a concrete example. "
+            + "For each added test, identify the plausible failure it catches that other checks miss. "
+            "Flag redundant coverage or fragile assertions with a concrete example. A deleted test is not "
+            "a finding unless a required check stops enforcing its rule. "
             "If a change affects what a required check enforces, verify it still rejects a known "
             "violation and accepts valid input under the intended rule. "
             "Check whether a changed comment conceals a workaround or a dropped comment carried a "
