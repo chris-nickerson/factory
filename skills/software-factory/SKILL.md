@@ -45,6 +45,7 @@ When using a separate model session, run `factory roles` to see the available ha
 | --- | --- | --- |
 | Understand | Diagnose a live symptom, analyze a captured profile, or fix a measured slowdown | Follow [diagnostics and performance](references/diagnostics.md). Preserve a diagnosis-only endpoint. |
 | Understand | Explain a diff, branch, or PR in HTML | Follow the [diff walkthrough procedure](references/walkthroughs.md). |
+| Decide | Explore different designs for an open engineering decision | [Generate and compare designs](references/engineering.md#generate-and-compare-designs). Stop at a recommendation when the caller asks only for exploration. |
 | Decide | Diagnose or decide independently with a second model | Use `factory consensus`. [Consensus procedure](references/consensus.md) |
 | Decide | Decide between approaches by building a prototype, or match an existing UI | Use [decision prototypes and visual parity](references/experiments.md). |
 | Decide | Plan, coordinate or resume work with dependencies across runs | Use [multi-stage plans](references/plans.md) and `factory plan FILE` to identify the next eligible items. Stop after presenting the plan for a planning-only request. |
@@ -74,7 +75,7 @@ For a check-only request, run the local checks, and add the review step if the r
 - For changes to stored data, concurrent writers, replicas, event processing or data-system performance, select a [failure history and consumer observation](references/data-systems.md) when designing or reviewing the contract.
 - Choose evidence by what controls the outcome. If the product depends on a model making a decision, observe that decision through the target's supported model and execution path. For behavior determined by code, exercise the code directly. [Choosing model evidence](references/local.md#when-a-model-controls-the-outcome)
 - When selecting simplification, pass the number of useful independent passes with `--rounds`. A focused cleanup can take one pass. Choose more when several interacting parts need successive fresh reads. Finish the selected rounds. Keep the default [model tier](references/roles.md#choose-a-model-tier) for routine work. Use `--tier frontier` for consensus or simplification when the design is hard, explanations compete or a missed defect would be costly.
-- Write every reply, handoff, walkthrough, PR description and document in [Factory's voice](references/voice.md). For documentation changes, also follow the [documentation guide](references/documentation.md). Before handing off code or sending it for final review, [review the changed comments and documentation](references/documentation.md#review-comments-in-the-diff), including any added during repairs.
+- Read [Factory's voice](references/voice.md) before writing the first reply, handoff, walkthrough, PR description or document for the task. Use it throughout the task. For documentation changes, also follow the [documentation guide](references/documentation.md). Before handing off code or sending it for final review, [review the changed comments and documentation](references/documentation.md#review-comments-in-the-diff), including any added during repairs.
 
 ## Finish where the user asked
 
