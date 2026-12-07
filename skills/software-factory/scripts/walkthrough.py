@@ -28,6 +28,7 @@ HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 FILE_PATCH = re.compile(r"(?m)^diff --git ")
 CHANGE_ID = re.compile(r"change-[1-9][0-9]*")
 INLINE_CODE = re.compile(r"`([^`\n]+)`")
+CODE_FENCE = re.compile(r"^```[^\n]*\n(.*?)^```[ \t]*$", re.M | re.S)
 TOKEN = re.compile(r"\w+|\s+|[^\w\s]")
 DEFINITION = re.compile(
     r"\s*(?:(?:export|default|pub(?:\([^)]*\))?|public|private|protected|internal|static|async|abstract|final|override|unsafe)\s+)*"
@@ -173,7 +174,7 @@ def checkout_relative(path, repo):
 def walkthrough_state(repo):
     state = state_root()
     if checkout_relative(state, repo) is not None:
-        raise ValueError("Factory walkthrough storage must be outside the source checkout.")
+        raise ValueError("FACTORY_STATE_DIR must be outside the source checkout")
     return state
 
 
@@ -322,8 +323,14 @@ def inline(text, glossary=None, seen=None):
 
 
 def prose(text, glossary=None):
-    seen = set()
-    return "".join(f"<p>{inline(block, glossary, seen)}</p>" for block in re.split(r"\n\s*\n", text.strip()))
+    """Paragraphs separated by blank lines, with ``` fences kept as code blocks."""
+    seen, out = set(), []
+    for odd, part in zip(cycle((False, True)), CODE_FENCE.split(text)):
+        if odd:
+            out.append(f"<pre><code>{html(part.rstrip(chr(10)))}</code></pre>")
+        else:
+            out.extend(f"<p>{inline(block, glossary, seen)}</p>" for block in re.split(r"\n\s*\n", part.strip()) if block)
+    return "".join(out)
 
 
 def diff_rows(patch):
@@ -718,7 +725,7 @@ def document(capture, guide):
     title = field(guide, "title")
     template = Template(Path(__file__).with_name("walkthrough.html").read_text(encoding="utf-8"))
     return template.substitute(
-        page_title=html(title.replace("`", "")), title=inline(title), summary=inline(field(guide, "summary"), glossary),
+        page_title=html(INLINE_CODE.sub(r"\1", title)), title=inline(title), summary=inline(field(guide, "summary"), glossary),
         orientation=orientation,
         scenario=prose(field(example, "scenario"), glossary), before=prose(field(example, "before"), glossary),
         after=prose(field(example, "after"), glossary), basis=inline(field(example, "basis")),
@@ -772,15 +779,18 @@ def register(subparsers):
     parser = subparsers.add_parser("walkthrough", help="Capture a Git diff and render an offline HTML explanation")
     actions = parser.add_subparsers(dest="walkthrough_action", required=True)
     source = actions.add_parser("capture", help="Freeze a comparison and assign IDs to its changes")
-    source.add_argument("--repo", default=".")
-    source.add_argument("--base", help="Base ref (HEAD by default)")
-    source.add_argument("--head", help="Compare the merge base to this commit instead of reading the working tree")
-    source.add_argument("--path", action="append", default=[], help="Literal repository-relative path to include")
-    source.add_argument("--include-untracked", action="append", default=[], metavar="PATH")
+    source.add_argument("--repo", default=".", help="target checkout (default current directory)")
+    source.add_argument("--base", help="base ref (default HEAD)")
+    source.add_argument("--head", help="compare the merge base to this commit instead of reading the working tree")
+    source.add_argument("--path", action="append", default=[], help="literal repository-relative path to include; repeat for more")
+    source.add_argument(
+        "--include-untracked", action="append", default=[], metavar="PATH",
+        help="untracked file to include; repeat for more",
+    )
     source.set_defaults(action=capture)
 
     page = actions.add_parser("render", help="Check guide references and write a standalone HTML file")
-    page.add_argument("--capture", required=True, help="Captured comparison JSON")
-    page.add_argument("--guide", required=True, help="Guide JSON bound to the capture")
-    page.add_argument("--output", help="Export to a new file outside the checkout or in an ignored path")
+    page.add_argument("--capture", required=True, help="captured comparison JSON")
+    page.add_argument("--guide", required=True, help="guide JSON bound to the capture")
+    page.add_argument("--output", help="export to a new file outside the checkout or in an ignored path")
     page.set_defaults(action=render)
