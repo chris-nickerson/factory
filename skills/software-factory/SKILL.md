@@ -7,7 +7,7 @@ description: Use Factory for software engineering work from the first question t
 
 ## Choose how to implement a change
 
-Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR tells you where to deliver the work. Use engineering judgment to choose how to get there.
+Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR says where to deliver the work. Choose how to get there with engineering judgment.
 
 - **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. That can be sufficient evidence for the PR.
 - **Add a specific Factory step** when it answers a question direct checks leave open. Freeze a check when you need the same evidence across revisions. Ask an independent reviewer to trace a subtle interaction. Use a fresh simplification pass when the implementation has more moving parts than the behavior needs. Each can be useful on its own.
@@ -15,15 +15,21 @@ Read the request, the repository instructions and the affected code. Identify wh
 
 For consequential work, tell the caller which route you chose and why before editing.
 
-Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work that no longer answers a question. Preserve explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains. For a PR, confirm its head and requested state on the forge.
+Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work whose question is answered. Keep explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains. For a PR, confirm its head and requested state on the forge.
 
 ## Carry the request into execution
 
-Keep the goal, permitted actions and stopping point clear. When handing work to another session or starting a saved run, write an internal brief with the context it needs. Distinguish observations from hypotheses. Preserve exact errors, public contracts and verified constraints. Leave open implementation choices to the agent. Include comment and documentation review for code changes.
+Keep the goal, permitted actions and stopping point clear. When handing work to another session or starting a saved run, write an internal brief with the context it needs. Separate observations from hypotheses. Keep exact errors, public contracts and verified constraints. Leave open implementation choices to the agent. For code changes, include comment and documentation review.
 
-Pass the relevant brief with `--task` to `factory start`, `consensus` or `simplify`. When the user steers the task, carry forward requirements that still apply and start a new run if the saved task or checks conflict. Ask only when a remaining decision needs the user's judgment.
+Pass the relevant brief with `--task` to `factory start`, `consensus` or `simplify`. When the user steers the task, carry forward requirements that still apply, and start a new run if the saved task or checks conflict. Ask only when a remaining decision needs the user's judgment.
 
-For Factory commands, use `scripts/factory` in this skill's real directory or a matching installed `factory`. To discover repository instructions and candidate checks, run `factory inspect --repo PATH` with `--path` for the affected component. When using a separate model session, run `factory roles` to see the available harnesses and models. Honor user-specified roles and report any reduced assurance. Where independent work is optional and a role is unavailable, the [local workflow](references/local.md) can still supply evidence. [Roles, harnesses and models](references/roles.md)
+For Factory commands, use `scripts/factory` in this skill's real directory or a matching installed `factory`. To discover repository instructions and candidate checks, run this, adding `--path` for the affected component:
+
+```
+factory inspect --repo PATH
+```
+
+When using a separate model session, run `factory roles` to see the available harnesses and models. [Roles, harnesses and models](references/roles.md) Honor user-specified roles, and report any reduced assurance. When independent work is optional and a role is unavailable, the [local workflow](references/local.md) can still supply evidence.
 
 ## Route the request
 
@@ -46,7 +52,7 @@ For Factory commands, use `scripts/factory` in this skill's real directory or a 
 | Learn | Attach a real-world correction to a prior run | Use `factory outcome` with the relevant run and observed behavior. [Later outcomes](references/local.md#later-outcomes) |
 | Learn | Write, revise or clean up documentation | Use the [Factory writing guide](references/documentation.md). |
 
-For a check-only request, run the local checks. If the request requires independent review, include the review step. For verification-only and review-only requests, report the requested results and stop.
+For a check-only request, run the local checks, and add the review step if the request requires independent review. For a verification-only or review-only request, report the requested results and stop.
 
 ## Apply engineering judgment on every route
 
@@ -54,18 +60,18 @@ For a check-only request, run the local checks. If the request requires independ
 
 - Before freezing acceptance checks, [surface consequential design choices](references/engineering.md#consequential-design-choices) to the developer or supervising agent, including on tasks without consensus.
 - When a change gives a component that other features share a rule for one feature, [decide where each part lives](references/engineering.md#keep-a-features-rules-out-of-shared-components) before implementing it.
-- When implementing or reviewing a change, [choose which tests to keep](references/engineering.md#choose-which-tests-to-keep). Name the regression that existing coverage would miss before expanding the suite.
+- When implementing or reviewing a change, [choose which tests to keep](references/engineering.md#choose-which-tests-to-keep). Before you expand the suite, name the regression that existing coverage would miss.
 - For changes to stored data, concurrent writers, replicas, event processing or data-system performance, select a [failure history and consumer observation](references/data-systems.md) when designing or reviewing the contract.
-- Choose evidence by what controls the outcome. If the product depends on a model making a decision, use the target's supported model and execution path to observe that decision. For behavior determined by code, exercise the code directly. [Choosing model evidence](references/local.md#when-a-model-controls-the-outcome)
-- When selecting simplification, pass the number of useful independent passes with `--rounds`. A focused cleanup can take one pass. If several interacting parts need successive fresh reads, choose more. Finish the selected rounds. Keep the default [model tier](references/roles.md#choose-a-model-tier) for routine work. Use `--tier frontier` for consensus or simplification when the design is hard, explanations compete or a missed defect would be costly.
+- Choose evidence by what controls the outcome. If the product depends on a model making a decision, observe that decision through the target's supported model and execution path. For behavior determined by code, exercise the code directly. [Choosing model evidence](references/local.md#when-a-model-controls-the-outcome)
+- When selecting simplification, pass the number of useful independent passes with `--rounds`. A focused cleanup can take one pass. Choose more when several interacting parts need successive fresh reads. Finish the selected rounds. Keep the default [model tier](references/roles.md#choose-a-model-tier) for routine work. Use `--tier frontier` for consensus or simplification when the design is hard, explanations compete or a missed defect would be costly.
 - Write every reply, handoff, walkthrough, PR description and document in [Factory's voice](references/voice.md). For documentation changes, also follow the [documentation guide](references/documentation.md). Before handing off code or sending it for final review, [review the changed comments and documentation](references/documentation.md#review-comments-in-the-diff), including any added during repairs.
 
 ## Finish where the user asked
 
-Preserve the requested stopping point. For investigation, establish the observed symptom, test a competing explanation and return the mechanism or missing discriminator. For local fixes, use the repository's normal entry points and separate required build checks from evidence of behavior. For a review-only task, keep the change read-only and substantiate each finding with its real trigger.
+Preserve the requested stopping point. For investigation, establish the observed symptom, test a competing explanation, and return the mechanism or missing discriminator. For local fixes, use the repository's normal entry points, and separate required build checks from evidence of behavior. For a review-only task, keep the change read-only and support each finding with its real trigger.
 
-If the user only asks you to stop pushing, stop using the push-enabled run and leave its saved state in place. Resuming it would still use the original remote. If the user asks you to continue locally, [release any stopped push-enabled run](references/simplify.md#recovery) and start a new run without `--push`.
+If the user only asks you to stop pushing, stop using the run started with `--push` and leave its saved state in place. Resuming it would still use the original remote. If the user asks you to continue locally, [release any stopped push-enabled run](references/simplify.md#recovery) and start a new run without `--push`.
 
-Use the harness and model Factory resolved for each role. Verify any substituted method with the user if it changes a required assurance. Transport errors, missing access, stale evidence and partial coverage belong in the handoff. Use receipts to name the revision, evidence, verdict and remaining work.
+Use the harness and model Factory resolved for each role. Confirm any substituted method with the user if it changes a required assurance. Put transport errors, missing access, stale evidence and partial coverage in the handoff. Use Factory's receipts for the run to name the revision, evidence, verdict and remaining work.
 
-If a substantial agent-written change would benefit from a guided reading order, offer a [diff walkthrough](references/walkthroughs.md) in the implementation handoff. Generate it when asked.
+If a substantial agent-written change would benefit from a guided reading order, offer a [diff walkthrough](references/walkthroughs.md) in the implementation handoff, and generate it when asked.
