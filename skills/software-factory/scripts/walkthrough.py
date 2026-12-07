@@ -1,7 +1,9 @@
-from collections import deque
+import base64
+from difflib import SequenceMatcher
+from functools import cached_property
 import hashlib
 from html import escape
-from itertools import count, islice
+from itertools import count, cycle, islice
 import json
 import os
 from pathlib import Path
@@ -25,6 +27,24 @@ DIFF_FLAGS = (
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 FILE_PATCH = re.compile(r"(?m)^diff --git ")
 CHANGE_ID = re.compile(r"change-[1-9][0-9]*")
+INLINE_CODE = re.compile(r"`([^`\n]+)`")
+CODE_FENCE = re.compile(r"^```[^\n]*\n(.*?)^```[ \t]*$", re.M | re.S)
+TOKEN = re.compile(r"\w+|\s+|[^\w\s]")
+DEFINITION = re.compile(
+    r"\s*(?:(?:export|default|pub(?:\([^)]*\))?|public|private|protected|internal|static|async|abstract|final|override|unsafe)\s+)*"
+    r"(def|class|function|func|fn|struct|interface|enum|trait|impl|module|type)\s+(?:\([^)]*\)\s*)?([A-Za-z_$][\w$.]*)"
+)
+CALLABLE = {"def", "function", "func", "fn"}
+PROSE_SUFFIXES = (".md", ".markdown", ".mdx")
+METADATA = (
+    "new file mode", "deleted file mode", "old mode", "new mode", "rename from", "rename to",
+    "copy from", "copy to", "similarity index", "dissimilarity index", "Binary files",
+)
+STATUS = {"A": "Added", "C": "Copied", "D": "Deleted", "M": "Modified", "R": "Renamed", "T": "Type changed"}
+HUE_COUNT = 8
+EXCERPT_CONTEXT = 3
+MAX_EXCERPT_ROWS = 40
+OPEN_FILES_UP_TO = 400
 
 
 def read_git(repo, *args, check=True, index_file=None):
@@ -237,25 +257,19 @@ def field(obj, name):
     return value
 
 
+def optional_field(obj, name):
+    return field(obj, name) if name in obj else None
+
+
+def optional_list(obj, name):
+    value = obj.get(name, [])
+    if not isinstance(value, list):
+        raise ValueError(f"Expected a list for {name!r}.")
+    return value
+
+
 def html(value):
     return escape(value.encode("utf-8", "backslashreplace").decode())
-
-
-def inline(value):
-    """Escape guide text and show each `name` in backticks as code."""
-    return re.sub(r"`([^`\n]+)`", r"<code>\1</code>", html(value))
-
-
-def blocks(value):
-    """Turn a step's text into paragraphs, with ``` fences kept as code blocks."""
-    parts = re.split(r"^```[^\n]*\n(.*?)^```[ \t]*$", value, flags=re.M | re.S)
-    out = []
-    for index, part in enumerate(parts):
-        if index % 2:
-            out.append(f"<pre><code>{html(part.rstrip(chr(10)))}</code></pre>")
-            continue
-        out.extend(f"<p>{inline(text.strip())}</p>" for text in re.split(r"\n\s*\n", part) if text.strip())
-    return "".join(out)
 
 
 def file_label(file):
@@ -264,48 +278,59 @@ def file_label(file):
     return file["path"]
 
 
-def source_links(item, available, covered, section, *, preview=False):
-    references = item.get("references")
-    if not isinstance(references, list) or not references:
-        raise ValueError("Each step and prediction needs at least one source reference.")
-    links = []
-    excerpt = ""
-    for reference in references:
-        key = reference if isinstance(reference, str) else field(reference, "id")
-        if key not in available:
-            raise ValueError(f"Unknown source reference {key!r}. Use an ID from this capture.")
-        file, hunk = available[key]
-        label = file_label(file)
-        target = key
-        side, start = None, None
-        match = HUNK.match(hunk["patch"])
-        if isinstance(reference, dict):
-            side = reference.get("side")
-            start, end = reference.get("start"), reference.get("end")
-            if not match or side not in ("old", "new"):
-                raise ValueError(f"{key}: select the old or new side of a text hunk.")
-            first, length = match.groups()[:2] if side == "old" else match.groups()[2:]
-            first = int(first)
-            last = first + int(length if length is not None else 1) - 1
-            if type(start) is not int or type(end) is not int or not first <= start <= end <= last:
-                raise ValueError(f"{key}: range must be within the {side} side of this hunk.")
-            label = f'{file["old_path"] if side == "old" else file["path"]}:{start}–{end} ({side})'
-            target = f"{key}-{side}-{start}"
-        elif match:
-            label = f"{label} · {match.group(0)}"
-        covered.setdefault(key, section)
-        if preview and match and not excerpt:
-            rows = excerpt_rows(hunk["patch"], side, start)
-            excerpt = (
-                f'<details class="excerpt"><summary>Show source <code>{html(label)}</code></summary>'
-                f'<pre tabindex="0"><code>{diff_lines(rows, numbers=True)}</code></pre>'
-                f'<a href="#{target}">Open in full diff</a></details>'
-            )
+def path_html(path):
+    folder, _, name = path.rpartition("/")
+    folder = f'<span class="dir">{html(folder)}/</span>' if folder else ""
+    return f'<span class="path">{folder}<b>{html(name)}</b></span>'
+
+
+class Glossary:
+    """Marks the first use of each guide term in a passage with its meaning."""
+
+    def __init__(self, terms):
+        self.entries = [(field(entry, "term").strip(), field(entry, "meaning")) for entry in terms]
+        self.meanings = {term.casefold(): meaning for term, meaning in self.entries}
+        names = sorted(self.meanings, key=len, reverse=True)
+        self.pattern = names and re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, names)) + r")(?![\w-])", re.I)
+        self.tips = count(1)
+
+    def mark(self, text, seen):
+        if not self.pattern:
+            return html(text)
+        parts, last = [], 0
+        for match in self.pattern.finditer(text):
+            key = match[1].casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            tip = f"term-{next(self.tips)}"
+            parts += [
+                html(text[last:match.start()]),
+                f'<span class="term" tabindex="0" aria-describedby="{tip}">{html(match[1])}'
+                f'<span class="tip" id="{tip}" role="tooltip">{html(self.meanings[key])}</span></span>',
+            ]
+            last = match.end()
+        return "".join(parts) + html(text[last:])
+
+
+def inline(text, glossary=None, seen=None):
+    """Plain guide text, with `backticks` shown as code and glossary terms explained on hover."""
+    seen = set() if seen is None else seen
+    return "".join(
+        f"<code>{html(part)}</code>" if odd else (glossary.mark(part, seen) if glossary else html(part))
+        for odd, part in zip(cycle((False, True)), INLINE_CODE.split(text))
+    )
+
+
+def prose(text, glossary=None):
+    """Paragraphs separated by blank lines, with ``` fences kept as code blocks."""
+    seen, out = set(), []
+    for odd, part in zip(cycle((False, True)), CODE_FENCE.split(text)):
+        if odd:
+            out.append(f"<pre><code>{html(part.rstrip(chr(10)))}</code></pre>")
         else:
-            links.append(f'<li><a href="#{target}">{html(label)}</a></li>')
-    if links:
-        excerpt += '<ul class="source-links">' + "".join(links) + "</ul>"
-    return excerpt
+            out.extend(f"<p>{inline(block, glossary, seen)}</p>" for block in re.split(r"\n\s*\n", part.strip()) if block)
+    return "".join(out)
 
 
 def diff_rows(patch):
@@ -322,141 +347,396 @@ def diff_rows(patch):
             new += 1
 
 
-def excerpt_rows(patch, side, start):
-    rows = diff_rows(patch)
-    lead = deque(maxlen=2)
-    for line, old, new in rows:
-        if old is None and new is None:
+def is_prose(file):
+    return file["path"].lower().endswith(PROSE_SUFFIXES)
+
+
+def definition(text, prose_file):
+    if prose_file:
+        heading = re.match(r"#{1,6}\s+(.+)", text)
+        return heading and "§ " + shorten(heading[1].strip(), 48)
+    found = DEFINITION.match(text)
+    return found and found[2] + ("()" if found[1] in CALLABLE else "")
+
+
+def shorten(text, limit):
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def enclosing(prose_file, rows, index, column):
+    """Name the definition or heading around a row, using lines in the hunk and then Git's hunk context."""
+    text = rows[index][0][1:]
+    indent = len(text) - len(text.lstrip())
+    for position in range(index, 0, -1):
+        line = rows[position][0][1:]
+        if rows[position][column] is None:
             continue
-        if side:
-            focus = (old if side == "old" else new) == start
+        name = definition(line, prose_file)
+        if name and (position == index or prose_file or len(line) - len(line.lstrip()) < indent):
+            return name
+    return definition(rows[0][0].split("@@", 2)[-1].strip(), prose_file)
+
+
+def word_changes(rows):
+    """Highlight the changed words in a removed line and the added line that replaces it."""
+    marked = {}
+    index = 1
+    while index < len(rows):
+        if not rows[index][0].startswith("-"):
+            index += 1
+            continue
+        removed = index
+        while index < len(rows) and rows[index][0].startswith("-"):
+            index += 1
+        added = index
+        while index < len(rows) and rows[index][0].startswith("+"):
+            index += 1
+        for before, after in zip(range(removed, added), range(added, index)):
+            old, new = (TOKEN.findall(rows[row][0][1:]) for row in (before, after))
+            if len(old) + len(new) > 600:
+                continue
+            matcher = SequenceMatcher(None, old, new, autojunk=False)
+            if matcher.ratio() < .5:
+                continue
+            spans = {before: [], after: []}
+            for tag, a, b, c, d in matcher.get_opcodes():
+                for row, words, kind in ((before, old[a:b], "del"), (after, new[c:d], "ins")):
+                    if words:
+                        text = html("".join(words))
+                        spans[row].append(text if tag == "equal" else f'<span class="{kind}">{text}</span>')
+            marked.update((row, "".join(parts)) for row, parts in spans.items())
+    return marked
+
+
+def line_span(start, end, side):
+    lines = f"line {start}" if start == end else f"lines {start}–{end}"
+    return f"{lines} {'before' if side == 'old' else 'after'} the change"
+
+
+def counts_html(added, removed):
+    return f'<span class="gain">+{added}</span> <span class="loss">−{removed}</span>'
+
+
+class Hunk:
+    """One captured diff entry, parsed once for the excerpts, labels and full diff that show it."""
+
+    def __init__(self, file, hunk):
+        self.file, self.hunk, self.key = file, hunk, hunk["id"]
+        self.match = HUNK.match(hunk["patch"])
+        self.rows = list(diff_rows(hunk["patch"]))
+        self.prose = is_prose(file)
+        self.added = sum(new is not None and line.startswith("+") for line, _, new in self.rows)
+        self.removed = sum(old is not None and line.startswith("-") for line, old, _ in self.rows)
+        self.changed = [index for index, row in enumerate(self.rows) if index and row[0][:1] in "+-"]
+        self.cited_lines = set()
+
+    @cached_property
+    def words(self):
+        return word_changes(self.rows) if self.match else {}
+
+    def side_range(self, side):
+        first, length = self.match.groups()[:2] if side == "old" else self.match.groups()[2:]
+        first = int(first)
+        return first, first + int(length if length is not None else 1) - 1
+
+    def name(self, index, column=None):
+        if column is None:
+            column = 2 if self.rows[index][2] is not None else 1
+        return enclosing(self.prose, self.rows, index, column)
+
+    def where(self):
+        if not self.match:
+            return "file metadata"
+        side = "new" if self.match[4] != "0" else "old"
+        name = self.changed and self.name(self.changed[0])
+        return (f"<code>{html(name)}</code> · " if name else "") + line_span(*self.side_range(side), side)
+
+    def metadata(self):
+        lines = [line for line in self.hunk["header"].split("\n") if line.startswith(METADATA)]
+        renamed = self.file["old_path"] != self.file["path"] and self.hunk is self.file["hunks"][0]
+        if renamed and not any(line.startswith("rename") for line in lines):
+            lines.append(f'rename {self.file["old_path"]} → {self.file["path"]}')
+        if not self.match and not lines:
+            lines.append(self.hunk["patch"].strip())
+        return f'<ul class="metadata">{"".join(f"<li>{html(line)}</li>" for line in lines)}</ul>' if lines else ""
+
+    def code(self, indices, *, focus=frozenset(), anchors=False):
+        lines = []
+        for index in indices:
+            line, old, new = self.rows[index]
+            marker = line[:1]
+            if old is None and new is None:
+                kind, marker, text = "meta", "", html(line)
+            else:
+                kind = {"+": "add", "-": "remove"}.get(marker, "context")
+                text = self.words.get(index) or html(line[1:])
+            if focus:
+                kind += " focus" if index in focus else " dim"
+            before = after = ""
+            if anchors and ("old", old) in self.cited_lines:
+                before = f'<span id="{self.key}-old-{old}"></span>'
+            if anchors and ("new", new) in self.cited_lines:
+                after = f'<span id="{self.key}-new-{new}"></span>'
+            lines.append(
+                f'<span class="row {kind}"><span class="ln">{before}{old or ""}</span><span class="ln">{after}{new or ""}</span>'
+                f'<span class="mk">{html(marker)}</span><span class="tx">{text}</span></span>'
+            )
+        return f'<pre tabindex="0"><code>{"".join(lines)}</code></pre>'
+
+
+class Reference:
+    """A guide citation: a whole diff entry, or an inclusive line range on one side of a text hunk."""
+
+    def __init__(self, reference, hunk, hue):
+        self.hunk, self.hue = hunk, hue
+        self.side = self.start = self.end = None
+        if isinstance(reference, dict):
+            side, start, end = reference.get("side"), reference.get("start"), reference.get("end")
+            if not hunk.match or side not in ("old", "new"):
+                raise ValueError(f"{hunk.key}: select the old or new side of a text hunk.")
+            first, last = hunk.side_range(side)
+            if type(start) is not int or type(end) is not int or not first <= start <= end <= last:
+                raise ValueError(f"{hunk.key}: range must be within the {side} side of this hunk.")
+            self.side, self.start, self.end = side, start, end
+            hunk.cited_lines.add((side, start))
+        self.target = f"{hunk.key}-{self.side}-{self.start}" if self.side else hunk.key
+        file = hunk.file
+        self.path = file["old_path"] if self.side == "old" else file["path"]
+        if self.side:
+            column = 1 if self.side == "old" else 2
+            self.focus = [i for i, row in enumerate(hunk.rows) if row[column] is not None and start <= row[column] <= end]
         else:
-            focus = line.startswith(("+", "-"))
-        if focus:
-            return [*lead, (line, old, new), *islice(rows, 9)]
-        lead.append((line, old, new))
-    return lead
+            self.focus = hunk.changed
+        self.name = None
+        if hunk.match and self.focus:
+            self.name = hunk.name(self.focus[0], {"old": 1, "new": 2}.get(self.side))
+
+    def location(self):
+        if not self.side:
+            return self.hunk.where()
+        return (f"<code>{html(self.name)}</code> · " if self.name else "") + line_span(self.start, self.end, self.side)
+
+    def excerpt(self):
+        """The cited lines with a few lines of context, or the metadata of a binary or mode change."""
+        rows = self.hunk.rows
+        if not self.hunk.match:
+            return self.hunk.metadata()
+        first, last = (self.focus[0], self.focus[-1]) if self.focus else (1, len(rows) - 1)
+        clipped = last - first + 1 > MAX_EXCERPT_ROWS
+        if clipped:
+            last = first + MAX_EXCERPT_ROWS - 1
+        window = range(max(1, first - EXCERPT_CONTEXT), min(len(rows), last + EXCERPT_CONTEXT + 1))
+        focus = frozenset(range(first, last + 1)) if self.focus else frozenset()
+        more = '<p class="clipped">The full diff shows the rest of this range.</p>' if clipped else ""
+        return self.hunk.code(window, focus=focus) + more
+
+    def panel(self, *, open_by_default=True):
+        jump = f'<a class="jump" href="#{self.target}">Open in the full diff</a>'
+        caption = f'{path_html(self.path)}<span class="where">{self.location()}</span>'
+        classes = f'hue-{self.hue}{" prose" if self.hunk.prose else ""}'
+        if open_by_default:
+            return f'<figure class="panel {classes}"><figcaption>{caption}</figcaption>{self.excerpt()}{jump}</figure>'
+        return f'<details class="peek {classes}"><summary>{caption}</summary>{self.excerpt()}{jump}</details>'
 
 
-def diff_lines(rows, *, key=None, numbers=False):
-    lines = []
-    for line, old, new in rows:
-        kind = {"+": "add", "-": "remove", "@": "range"}.get(line[:1], "context")
-        prefix = ""
-        if key and old is not None:
-            prefix += f'<span id="{key}-old-{old}"></span>'
-        if key and new is not None:
-            prefix += f'<span id="{key}-new-{new}"></span>'
-        if numbers:
-            prefix = (
-                f'<span class="line-numbers" aria-hidden="true">{old or ""!s:>5} {new or ""!s:>5} </span>'
-            )
-        lines.append(f'<span class="{kind}">{prefix}{html(line)}</span>')
-    return "\n".join(lines)
+class Citations:
+    """Resolves guide references and records which part of the guide cites each diff entry."""
+
+    def __init__(self, capture):
+        self.hunks = {hunk["id"]: Hunk(file, hunk) for file in capture["files"] for hunk in file["hunks"]}
+        if any(not CHANGE_ID.fullmatch(key) for key in self.hunks):
+            raise ValueError("The capture contains an invalid change ID.")
+        self.file_rank = {}
+        self.cited = {}
+
+    def hue(self, path):
+        return self.file_rank[path] % HUE_COUNT if path in self.file_rank else "none"
+
+    def resolve(self, item, origin, *, required=True):
+        references = item.get("references", None if required else [])
+        if not isinstance(references, list) or (required and not references):
+            raise ValueError("Each step and prediction needs at least one source reference.")
+        resolved = []
+        for reference in references:
+            key = reference if isinstance(reference, str) else field(reference, "id")
+            if key not in self.hunks:
+                raise ValueError(f"Unknown source reference {key!r}. Use an ID from this capture.")
+            hunk = self.hunks[key]
+            self.file_rank.setdefault(hunk.file["path"], len(self.file_rank))
+            resolved.append(Reference(reference, hunk, self.hue(hunk.file["path"])))
+            sources = self.cited.setdefault(key, [])
+            if origin not in sources:
+                sources.append(origin)
+        return resolved
 
 
-def change_map(files, covered):
-    folders = {}
-    added = removed = 0
-    for file_id, file in files:
-        folder = file["path"].rpartition("/")[0] or "Repository root"
-        hunks = file["hunks"]
-        linked = sum(hunk["id"] in covered for hunk in hunks)
-        label = file_label(file) if file["old_path"] != file["path"] else file["path"].rpartition("/")[2]
-        folders.setdefault(folder, []).append(
-            f'<li><a href="#{file_id}-content"><code>{html(label)}</code></a> '
-            f'<span>{linked} of {len(hunks)} linked</span></li>'
-        )
-        for hunk in hunks:
-            for line, old, new in diff_rows(hunk["patch"]):
-                added += new is not None and line.startswith("+")
-                removed += old is not None and line.startswith("-")
-    groups = "".join(
-        f'<h4><code>{html(folder)}</code></h4><ul>{"".join(items)}</ul>'
-        for folder, items in folders.items()
+def peeks(references):
+    return "".join(reference.panel(open_by_default=False) for reference in references)
+
+
+def step_article(number, total, step, citations, glossary):
+    section = f"step-{number}"
+    title = field(step, "title")
+    references = citations.resolve(step, (section, f"Step {number}"))
+    example = optional_field(step, "example")
+    note = f'<div class="in-example"><p class="label">In the example</p>{prose(example, glossary)}</div>' if example else ""
+    also = ""
+    if references[1:]:
+        also = f'<div class="also"><p class="label">Related code in this step</p>{peeks(references[1:])}</div>'
+    first = references[0]
+    article = (
+        f'<article class="step" id="{section}" tabindex="-1">'
+        f'<header><span class="number" aria-hidden="true">{number}</span><div>'
+        f'<p class="eyebrow">Step {number} of {total}</p><h3>{inline(title)}</h3></div></header>'
+        f'<div class="step-body"><div class="step-text">{prose(field(step, "explanation"), glossary)}{note}</div>'
+        f"{first.panel()}{also}</div></article>"
     )
-    return added, removed, groups
+    place = html(first.path.rpartition("/")[2]) + (f" · <code>{html(first.name)}</code>" if first.name else "")
+    stop = (
+        f'<li><a href="#{section}"><span class="stop hue-{first.hue}">{number}</span>'
+        f'<span class="stop-text"><b>{inline(title)}</b><small>{place}</small></span></a></li>'
+    )
+    rail = f'<li><a href="#{section}"><span aria-hidden="true">{number}</span>{inline(title)}</a></li>'
+    return article, stop, rail
 
 
-def diff_cards(files, covered):
-    cards = []
-    for file_id, file in files:
-        changes = []
-        for hunk in file["hunks"]:
-            key = hunk["id"]
-            note = f'<a href="#{covered[key]}">Go to guide</a>' if key in covered else "Additional change"
-            header = html(hunk["header"])
-            changes.append(
-                f'<div id="{key}" class="hunk"><p>{note} · {key}</p>'
-                f'<pre tabindex="0"><code>{header}{diff_lines(diff_rows(hunk["patch"]), key=key)}</code></pre></div>'
-            )
-        status = file["status"]
-        label = {
-            "A": "Added", "C": "Copied", "D": "Deleted", "M": "Modified",
-            "R": "Renamed", "T": "Type changed",
-        }.get(status, status)
-        cards.append(
-            f'<details id="{file_id}" class="file"><summary><code>{html(file_label(file))}</code> '
-            f'<span>{html(label)}</span></summary>'
-            f'<div id="{file_id}-content" class="file-body">{"".join(changes)}</div></details>'
+def change_bar(added, removed):
+    total = added + removed
+    if not total:
+        return '<span class="bar" aria-hidden="true"></span>'
+    green = round(5 * added / total)
+    cells = "".join(f'<i class="{"g" if cell < green else "r"}"></i>' for cell in range(5))
+    return f'<span class="bar" aria-hidden="true">{cells}</span>'
+
+
+def diff_section(files, citations, compact):
+    rows, cards, unexplained = [], [], []
+    ranked = sorted(files, key=lambda item: citations.file_rank.get(item[1]["path"], len(citations.file_rank)))
+    for file_id, file in ranked:
+        hunks = [citations.hunks[hunk["id"]] for hunk in file["hunks"]]
+        added, removed = sum(hunk.added for hunk in hunks), sum(hunk.removed for hunk in hunks)
+        explained = sum(hunk.key in citations.cited for hunk in hunks)
+        hue = f'hue-{citations.hue(file["path"])}'
+        status = html(STATUS.get(file["status"], file["status"]))
+        coverage = f"{explained} of {len(hunks)} explained"
+        rows.append(
+            f'<tr class="{hue}"><td><a href="#{file_id}"><span class="dot"></span>{path_html(file_label(file))}</a></td>'
+            f'<td>{status}</td><td class="num">{counts_html(added, removed)}{change_bar(added, removed)}</td>'
+            f'<td class="{"done" if explained == len(hunks) else "open"}">{coverage}</td></tr>'
         )
-    return "".join(cards)
+        changes = []
+        for hunk in hunks:
+            sources = citations.cited.get(hunk.key)
+            if sources:
+                note = "Explained in " + ", ".join(f'<a href="#{section}">{html(label)}</a>' for section, label in sources)
+            else:
+                note = '<span class="flag">Not explained in the walkthrough</span>'
+                unexplained.append(
+                    f'<li><a href="#{hunk.key}"><span class="dot"></span>{path_html(file["path"])}</a> '
+                    f"<span>{hunk.where()}</span></li>"
+                )
+            body = hunk.code(range(1, len(hunk.rows)), anchors=True) if hunk.match else ""
+            changes.append(
+                f'<div id="{hunk.key}" class="hunk{"" if sources else " unexplained"}"><p class="hunk-bar">'
+                f"<span>{hunk.where()}</span><span>{note}</span></p>{hunk.metadata()}{body}</div>"
+            )
+        cards.append(
+            f'<div class="file-card {hue}"><details id="{file_id}" class="file{" prose" if is_prose(file) else ""}"'
+            f'{"" if compact else " open"}><summary>{path_html(file_label(file))}<span class="badge">{status}</span>'
+            f'<span class="num">{counts_html(added, removed)}</span><span class="coverage">{coverage}</span></summary>'
+            f'<div class="file-body">{"".join(changes)}</div></details>'
+            f'<label class="viewed" hidden><input type="checkbox" data-file="{file_id}"> Viewed</label></div>'
+        )
+    table = (
+        '<table class="files"><thead><tr><th scope="col">File</th><th scope="col">Change</th>'
+        '<th scope="col">Lines</th><th scope="col">Walkthrough</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table>'
+    )
+    if unexplained:
+        heading = (
+            "1 change the walkthrough does not explain" if len(unexplained) == 1
+            else f"{len(unexplained)} changes the walkthrough does not explain"
+        )
+        table += (
+            f'<div class="unexplained-list"><h3>{heading}</h3>'
+            "<p>Review these yourself. The guide does not cover them.</p>"
+            f'<ul>{"".join(unexplained)}</ul></div>'
+        )
+    return table, "".join(cards)
 
 
 def document(capture, guide):
-    available = {hunk["id"]: (file, hunk) for file in capture["files"] for hunk in file["hunks"]}
-    if any(not CHANGE_ID.fullmatch(key) for key in available):
-        raise ValueError("The capture contains an invalid change ID.")
+    citations = Citations(capture)
     steps = guide.get("steps")
     if not isinstance(steps, list) or not steps:
         raise ValueError("The guide needs at least one walkthrough step.")
-    covered = {}
-    sections = []
-    step_links = []
+    glossary = Glossary(optional_list(guide, "terms"))
+    articles, stops, rail_steps = [], [], []
     for number, step in enumerate(steps, 1):
-        section = f"step-{number}"
-        title, explanation = inline(field(step, "title")), blocks(field(step, "explanation"))
-        links = source_links(step, available, covered, section, preview=True)
-        sections.append(f'<article id="{section}"><h3>{title}</h3>{explanation}{links}</article>')
-        step_links.append(f'<li><a href="#{section}">{title}</a></li>')
+        article, stop, rail = step_article(number, len(steps), step, citations, glossary)
+        articles.append(article)
+        stops.append(stop)
+        rail_steps.append(rail)
+
     example = guide.get("example")
+    context = optional_field(guide, "context")
+    orientation = f'<div class="orientation">{prose(context, glossary)}</div>' if context else ""
+    if glossary.entries:
+        terms = "".join(f"<div><dt>{html(term)}</dt><dd>{inline(meaning)}</dd></div>" for term, meaning in glossary.entries)
+        orientation += f'<h3 class="kicker">Words used in this guide</h3><dl class="terms">{terms}</dl>'
+
     prediction = guide.get("prediction")
-    question, answer = inline(field(prediction, "question")), inline(field(prediction, "answer"))
-    answer_links = source_links(prediction, available, covered, "prediction")
-    files = [(f"file-{number}", file) for number, file in enumerate(capture["files"], 1)]
-    added, removed, file_groups = change_map(files, covered)
-    omitted = capture["omitted_untracked"]
-    extra = [
-        f'<li><a href="#{key}">{html(file_label(file))} · {key}</a></li>'
-        for key, (file, _) in available.items() if key not in covered
-    ]
-    extra_links = ""
-    if extra:
-        count = len(extra)
-        label = "1 entry outside the guide" if count == 1 else f"{count} entries outside the guide"
-        extra_links = (
-            f'<details class="additional"><summary>{label}</summary>'
-            '<ul class="source-links">' + "".join(extra) + "</ul></details>"
+    question, answer = field(prediction, "question"), field(prediction, "answer")
+    answer_references = citations.resolve(prediction, ("prediction", "Check yourself"))
+
+    implications, implication_link = "", ""
+    entries = optional_list(guide, "implications")
+    if entries:
+        cards = []
+        for number, entry in enumerate(entries, 1):
+            section = f"implication-{number}"
+            references = citations.resolve(entry, (section, "What this changes"), required=False)
+            cards.append(
+                f'<article class="implication" id="{section}"><h3>{inline(field(entry, "title"))}</h3>'
+                f'{prose(field(entry, "explanation"), glossary)}{peeks(references)}</article>'
+            )
+        implications = (
+            '<section id="implications"><h2>What this changes</h2>'
+            '<p class="lead">Effects beyond the example: callers, compatibility, risks and what stays the same.</p>'
+            f'<div class="implications">{"".join(cards)}</div></section>'
         )
+        implication_link = '<li><a href="#implications">What this changes</a></li>'
+
+    files = [(f"file-{number}", file) for number, file in enumerate(capture["files"], 1)]
+    added = sum(hunk.added for hunk in citations.hunks.values())
+    removed = sum(hunk.removed for hunk in citations.hunks.values())
+    total, covered = len(citations.hunks), len(citations.cited)
+    table, cards = diff_section(files, citations, added + removed > OPEN_FILES_UP_TO)
     head = capture["head"]
     revision = f'{capture["compared_base"]} → {head or "working tree"}'
     if capture["base"] != capture["compared_base"]:
         revision += f' (requested base {capture["base"]})'
+    short = f'{capture["compared_base"][:7]} → {head[:7] if head else "working tree"}'
     scope = "Merge base to commit" if head else "Net diff to working tree"
     if capture["paths"]:
         scope += " · Selected paths: " + ", ".join(capture["paths"])
+    script = Path(__file__).with_name("walkthrough.js").read_text(encoding="utf-8")
+    script_hash = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    title = field(guide, "title")
     template = Template(Path(__file__).with_name("walkthrough.html").read_text(encoding="utf-8"))
     return template.substitute(
-        title=inline(field(guide, "title")), tab_title=html(re.sub(r"`([^`\n]+)`", r"\1", field(guide, "title"))),
-        summary=inline(field(guide, "summary")),
-        scenario=inline(field(example, "scenario")), before=inline(field(example, "before")),
-        after=inline(field(example, "after")), basis=inline(field(example, "basis")),
-        steps="".join(sections), question=question, answer=answer, answer_links=answer_links,
-        file_count=len(files), total=len(available), covered=len(covered),
-        added=added, removed=removed, file_groups=file_groups, step_links="".join(step_links),
-        files=diff_cards(files, covered), scope=html(scope), revision=html(revision),
-        capture_id=capture["id"], omitted=len(omitted),
-        extra=extra_links,
+        page_title=html(INLINE_CODE.sub(r"\1", title)), title=inline(title), summary=inline(field(guide, "summary"), glossary),
+        orientation=orientation,
+        scenario=prose(field(example, "scenario"), glossary), before=prose(field(example, "before"), glossary),
+        after=prose(field(example, "after"), glossary), basis=inline(field(example, "basis")),
+        steps="".join(articles), stops="".join(stops), rail_steps="".join(rail_steps), step_count=len(steps),
+        question=prose(question, glossary), answer=prose(answer, glossary), answer_links=peeks(answer_references),
+        implications=implications, implication_link=implication_link,
+        file_count=len(files), total=total, covered=covered, percent=round(100 * covered / total),
+        added=added, removed=removed, table=table, files=cards,
+        scope=html(scope), revision=html(revision), short_revision=html(short),
+        capture_id=capture["id"], omitted=len(capture["omitted_untracked"]),
+        script=script, script_hash=script_hash,
     )
 
 

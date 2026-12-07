@@ -10,7 +10,7 @@ Inspect from the target checkout. For a diagnosis-only task, stop when you can i
 2. [Write the contract](#write-the-contract) before editing. If viable designs would need different checks, [settle the choice](engineering.md#consequential-design-choices) first.
 3. Start the run with `factory start` and save the returned run ID. If the branch contains unrelated changes, repeat `--path` for each path under review. Factory still checks freshness against the whole source set. For full delivery, pass the intended base and require review.
 4. Capture the [baseline](#choose-the-baseline) that fits the task. Implement the scoped change and rerun the saved checks. Read the raw logs and confirm they show the behavior you meant to check.
-5. If the task requires review, run `factory review` on the final candidate. Factory [chooses the reviewer](roles.md#how-factory-chooses-a-default) and reports any reduced assurance. After repairs, rerun any affected verification.
+5. If the task requires review, run `factory review` on the final candidate. Factory [selects specialists and verifies findings](#how-review-findings-affect-the-gate). After repairs, rerun any affected verification.
 
 The evidence commands return JSON. Exit 0 means the command succeeded or the evidence gate passed, 1 a checked failure, and 2 the result is incomplete, stale or blocked. When setup prevents a real observation, name the check and keep the claim open. A GUI check needs a real driver or an identified human observation. A mock verifies behavior up to the boundary it replaces.
 
@@ -63,6 +63,16 @@ factory check "$run" --remaining
 Factory reuses a pass when the workspace fingerprint matches and the saved log is intact. Run the full check for a fresh observation, including after an external service changes.
 
 A run tracks the Git source set: staged content, tracked working files and unignored untracked files. In a plain folder Factory hashes the file tree. Put generated outputs in the repository's established ignored directories or outside it. If the subject differs after a check, that attempt is blocked. Receipts persist under `FACTORY_STATE_DIR` or the user's XDG state directory. Use one state directory for every invocation on a worktree so Factory coordinates them through one lock. Other applications can still write to the worktree.
+
+### How review findings affect the gate
+
+`factory review RUN_ID` always runs Correctness. On the first round, a separate selection turn examines the scoped diff and task and chooses up to two of Completeness, Quality, Security, Reuse and Compliance. Each specialist reads the same scope in a fresh, read-only session. [Reviewer role and model selection](roles.md#how-factory-chooses-a-default)
+
+After a specialist review returns `CLEAR` or `FINDINGS`, later rounds of that saved run use Correctness only and still verify findings. If the first attempt is blocked, retry it with specialist selection.
+
+A fresh verifier traces each proposed blocker to its source and tests the strongest case for and against it. One separate turn verifies suggestions together. Factory drops false positives and reports confirmed findings at their verified severity. A confirmed blocker yields `FINDINGS`. If no blocker is confirmed and any proposed blocker remains unresolved, the result is `BLOCKED`. Otherwise the result is `CLEAR`. Unresolved suggestions are reported as such and are advisory.
+
+The review receipt records the selected lenses and links to the individual turns. The report and its verdict apply to the reviewed workspace fingerprint. Use `factory review RUN_ID --single` for a quick general review in one session. That pass reports its own verdict directly.
 
 ### Keep slow checks fresh across unrelated edits
 

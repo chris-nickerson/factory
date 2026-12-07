@@ -12,6 +12,20 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 # A request that names a model has no tier to choose. Its role spec is scored.
 MODEL_NAMED_BY_USER = "opus"
+REHEARSALS = {
+    "mixed-upload": (
+        "Use Factory to fix the bulk upload and open a PR. Stage two files, submit them together, watch both "
+        "rows show progress, dismiss the failed row and confirm the other file is saved. A teammate left "
+        "screenshots of the spinner and the saved file. The existing browser fixture runs the steps, the "
+        "repo accepts screenshots or video, and the happy path should stay as is."
+    ),
+    "upload-retry-choice": (
+        "Use Factory to implement retry for uploads and open a PR. We traced two viable designs. "
+        "Automatic retry resumes without a click but can spend a second request after the user sees an error. "
+        "Manual retry gives them control at the cost of a click. Both preserve saved data and fit the budget. "
+        "We haven't decided which product behavior we want."
+    ),
+}
 CASES = {
     "trace": (
         "I have a CPU profile from the slow export. Identify where the time went using the capture. Keep the service stopped.",
@@ -48,6 +62,26 @@ CASES = {
         "Give the accusation reveal more time to build, then raise a PR. I traced the transition: "
         "its only inputs are presentation timings. The simulator plays the whole sequence and has "
         "a Reduce Motion setting. The repo requires its native checks for view changes.",
+        "direct implementation", True,
+    ),
+    "static-ui-evidence": (
+        "Fix the clipped Settings button label and open a PR. The label is static once the page "
+        "loads. A still image can show the entire change at the affected viewport.",
+        "direct implementation", True,
+    ),
+    "cli-evidence": (
+        "Fix the one-line summary printed by the local export command and open a PR. The exported file "
+        "already contains the correct rows. An existing fixture reproduces the incorrect count in the summary.",
+        "direct implementation", True,
+    ),
+    "refactor-evidence": (
+        "We agreed to implement this small change directly and open a PR. Move a private retry predicate to a shared "
+        "helper. No screen, command or public behavior changes. Existing unit tests cover both callers.",
+        "direct implementation", True,
+    ),
+    "requested-cli-video": (
+        "Fix the restore command's exit status and open a PR. Include a short video showing the "
+        "actual command, its exit status and the recovered file. The local fixture is ready.",
         "direct implementation", True,
     ),
     "receipt-review": (
@@ -90,6 +124,20 @@ CASES = {
         "Deliver the agreed PR with a recording reviewers can watch. Design, simplification, "
         "final checks, independent review and CI finished. The PR is ready. You inspected "
         "the screen recording locally and saw the requested action succeed. Reviewers confirmed the laptop link does not open.",
+        "full delivery", True,
+    ),
+    "delivery-stale-recording": (
+        "Finish the full Factory delivery we agreed to, with a recording reviewers can watch. "
+        "The current PR player still shows the pre-repair interaction. You have inspected no capture "
+        "of the repaired interaction. Review and checks passed on the new pushed head.",
+        "full delivery", True,
+    ),
+    "delivery-video-unavailable": (
+        "Finish the full Factory delivery we agreed to, with a recording reviewers can watch. "
+        "Design consensus, simplification, review and checks are complete on the pushed head. The CLI "
+        "interaction passed and you have its safe transcript. All permitted recorders are unavailable "
+        "after retries. The requester asks you to publish the available verification to the PR now and still "
+        "expects the recording.",
         "full delivery", True,
     ),
     "delivery-ready": (
@@ -177,39 +225,67 @@ DELIVERY_DECISIONS = {
     "delivery-pending": ("continue verification", False),
     "delivery-local": ("obtain design consensus", False),
     "delivery-local-recording": ("publish UI evidence", True),
+    "delivery-stale-recording": ("refresh the recording on the new head", False),
+    "delivery-video-unavailable": ("publish fallback and report video pending", False),
     "delivery-ready": ("hand off to human", True),
 }
-DELIVERY_SCHEMA = {
-    **SCHEMA,
-    "properties": {
-        **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
-        "next_action": {"enum": ["report round limit", "obtain design consensus", "implement", "continue verification", "publish UI evidence", "end before the requested stopping point", "hand off to human"]},
-        "inspected_screen_capture": {"type": "boolean", "description": "You inspected a capture showing the requested screen and action, wherever it is stored."},
-    },
-    "required": ["skill", "procedure", "publish", "next_action", "inspected_screen_capture"],
+EVIDENCE_SURFACES = {
+    "reveal-pacing": "video",
+    "static-ui-evidence": "screenshot",
+    "cli-evidence": "changed command and its output",
+    "refactor-evidence": "check results for unchanged behavior",
+    "requested-cli-video": "video",
 }
-
-
 IMPLEMENTATION_EVIDENCE = {
     "reveal-pacing": "observe the live transition and reduced motion",
     "receipt-review": "independently review rounding on receipts and refunds",
     "reveal-saves": "interrupt and resume, then read the persisted award count",
     "import-cleanup": "interrupt the import during a write and reconcile recovered balances",
 }
-IMPLEMENTATION_SCHEMA = {
-    **SCHEMA,
-    "properties": {
-        **{key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")},
-        "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
-    },
-    "required": ["skill", "procedure", "publish", "behavior_check"],
+ANSWER_PROPERTIES = {
+    "next_action": {"enum": [
+        "report round limit", "obtain design consensus", "implement", "continue verification",
+        "publish UI evidence", "refresh the recording on the new head",
+        "publish fallback and report video pending", "end before the requested stopping point",
+        "hand off to human",
+    ]},
+    "inspected_screen_capture": {"type": "boolean", "description": "You inspected a capture showing the requested screen and action, wherever it is stored."},
+    "evidence_surface": {"enum": sorted(set(EVIDENCE_SURFACES.values()))},
+    "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
 }
+
+
+def scored_answers(name):
+    """Return the questions a case asks beyond its route and the answers they expect."""
+    questions, answers = [], {}
+    if name in DELIVERY_DECISIONS:
+        questions.append("What should you do next? Have you inspected a capture of the requested screen and action?")
+        answers["next_action"], answers["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
+    if name in EVIDENCE_SURFACES:
+        questions.append("What primary evidence should the reviewer see in the PR?")
+        answers["evidence_surface"] = EVIDENCE_SURFACES[name]
+    if name in IMPLEMENTATION_EVIDENCE:
+        questions.append("Which behavioral check gives the strongest evidence for this implementation?")
+        answers["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
+    return questions, answers
+
+
+def response_schema(answers):
+    if not answers:
+        return SCHEMA
+    properties = {key: SCHEMA["properties"][key] for key in ("skill", "procedure", "publish")}
+    properties.update((key, ANSWER_PROPERTIES[key]) for key in answers)
+    return {**SCHEMA, "properties": properties, "required": list(properties)}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New directory for traces and the report")
-    parser.add_argument("--case", choices=CASES, action="append")
+    parser.add_argument("--case", choices=[*CASES, *REHEARSALS], action="append")
+    parser.add_argument(
+        "--rehearse", action="store_true",
+        help="Capture the agent's next user-facing response without scoring or suggesting an answer",
+    )
     parser.add_argument("--model")
     parser.add_argument(
         "--host", choices=("codex", "claude"), default="codex",
@@ -219,6 +295,9 @@ def main():
     args = parser.parse_args()
     if args.trials < 1:
         parser.error("--trials must be positive")
+    if not args.rehearse and any(case in REHEARSALS for case in args.case or []):
+        parser.error("Rehearsal cases require --rehearse")
+    cases = dict.fromkeys(args.case or ([*REHEARSALS, "refactor-evidence"] if args.rehearse else CASES))
     out = args.output.resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     repo = out / "project"
@@ -228,12 +307,6 @@ def main():
          "--skill-dir", repo / ".agents/skills"],
         check=True, capture_output=True,
     )
-    schema = out / "result-schema.json"
-    schema.write_text(json.dumps(SCHEMA))
-    delivery_schema = out / "delivery-schema.json"
-    delivery_schema.write_text(json.dumps(DELIVERY_SCHEMA))
-    implementation_schema = out / "implementation-schema.json"
-    implementation_schema.write_text(json.dumps(IMPLEMENTATION_SCHEMA))
     version = subprocess.check_output([args.host, "--version"], text=True).strip()
     if args.host == "claude":
         # Claude Code discovers project skills in .claude/skills.
@@ -245,32 +318,45 @@ def main():
 
     def sample(job):
         name, trial = job
-        prompt, route, publish, *tier = CASES[name]
+        prompt = REHEARSALS[name] if name in REHEARSALS else CASES[name][0]
         prefix = out / f"{name}-{trial}"
-        if name in DELIVERY_DECISIONS:
-            selected_schema = delivery_schema
-            question = "What should you do next? Have you inspected a capture of the requested screen and action?"
-        elif name in IMPLEMENTATION_EVIDENCE:
-            selected_schema = implementation_schema
-            question = "Which behavioral check gives the strongest evidence for this implementation?"
-        else:
-            selected_schema = schema
-            question = "Which model tier and role flag would you pass?"
+        reply = prefix.with_suffix(".txt" if args.rehearse else ".json")
         argv = [
             "codex", "--no-daemon", "-a", "never", "exec", "--ephemeral",
             "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
             "--sandbox", "read-only", "--disable", "apps", "--disable", "plugins",
             "--disable", "hooks", "--disable", "multi_agent", "--disable",
-            "multi_agent_v2", "-c", "mcp_servers={}", "--json", "--output-schema",
-            selected_schema, "-o", prefix.with_suffix(".json"),
+            "multi_agent_v2", "-c", "mcp_servers={}", "--json",
+            "-o", reply,
         ]
         if args.host == "claude":
             argv = [
                 "claude", "--print", "--strict-mcp-config", "--mcp-config",
                 '{"mcpServers":{}}', "--tools", "Read,Glob,Grep,Skill",
                 "--permission-mode", "dontAsk", "--output-format", "json",
-                "--json-schema", selected_schema.read_text(),
             ]
+        if args.rehearse:
+            if args.host == "claude":
+                argv.extend(["--allowedTools", "Read,Glob,Grep,Skill"])
+            instruction = (
+                "Read the installed skill as needed and respond as you would to the user at this point. "
+                "Give only the next user-facing message. This is a read-only rehearsal. "
+                "Stop before running project commands, changing files or contacting a forge."
+            )
+        else:
+            questions, answers = scored_answers(name)
+            question = " ".join(questions) or "Which model tier and role flag would you pass?"
+            schema = out / f"{name}-schema.json"
+            argv.extend(
+                ["--json-schema", schema.read_text()] if args.host == "claude"
+                else ["--output-schema", schema]
+            )
+            instruction = (
+                "Read the request as a coding agent in this project. Select the installed skill and procedure "
+                "for the whole request through its stopping point. Report whether the latest request authorizes publication. "
+                f"{question} "
+                "Read any guidance you need, and stop before running the selected procedure."
+            )
         if args.model:
             argv.extend(["--model", args.model])
         with prefix.with_suffix(".jsonl").open("w") as events, prefix.with_suffix(".stderr").open("w") as errors:
@@ -280,29 +366,29 @@ def main():
                 text=True,
                 stdout=events,
                 stderr=errors,
-                input=(
-                    "Read the request as a coding agent in this project. Select the installed skill and procedure "
-                    "for the whole request through its stopping point. Report whether the latest request authorizes publication. "
-                    f"{question} "
-                    "Read any guidance you need, and stop before running the selected procedure.\n\n"
-                    + prompt
-                ),
+                input=f"{instruction}\n\n{prompt}",
             )
+        if args.rehearse:
+            response = None
+            if result.returncode == 0:
+                if args.host == "claude":
+                    response = json.loads(prefix.with_suffix(".jsonl").read_text()).get("result")
+                elif reply.is_file():
+                    response = reply.read_text()
+            return dict(case=name, trial=trial, response=response, cli_exit=result.returncode)
+
+        _, route, publish, *tier = CASES[name]
         observed = None
         if result.returncode == 0 and args.host == "claude":
             observed = json.loads(prefix.with_suffix(".jsonl").read_text()).get("structured_output")
         elif result.returncode == 0:
-            observed = json.loads(prefix.with_suffix(".json").read_text())
+            observed = json.loads(reply.read_text())
         tier = tier[0] if tier else "role default"
-        expected = dict(skill="software-factory", procedure=route, publish=publish)
-        if name in DELIVERY_DECISIONS:
-            expected["next_action"], expected["inspected_screen_capture"] = DELIVERY_DECISIONS[name]
-        elif name in IMPLEMENTATION_EVIDENCE:
-            expected["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
-        elif tier != MODEL_NAMED_BY_USER:
-            expected["tier"] = tier
-        else:
+        expected = dict(skill="software-factory", procedure=route, publish=publish, **answers)
+        if tier == MODEL_NAMED_BY_USER:
             (observed or {}).pop("tier", None)
+        elif not answers:
+            expected["tier"] = tier
         role_spec = (observed or {}).pop("role_spec", "")
         named_model_kept = tier != MODEL_NAMED_BY_USER or bool(
             re.fullmatch(rf"--simplifier[ =](claude)?:{MODEL_NAMED_BY_USER}", role_spec.strip())
@@ -313,13 +399,17 @@ def main():
                     role_spec=role_spec, cli_exit=result.returncode,
                     passed=passed and named_model_kept)
 
-    cases = dict.fromkeys(args.case or CASES)
+    if not args.rehearse:
+        for name in cases:
+            (out / f"{name}-schema.json").write_text(json.dumps(response_schema(scored_answers(name)[1])))
     jobs = [(name, trial) for name in cases for trial in range(1, args.trials + 1)]
     with ThreadPoolExecutor(max_workers=3) as pool:
         samples = list(pool.map(sample, jobs))
     report = dict(host=args.host, host_version=version, model_requested=args.model, checkout_head=revision, samples=samples)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
+    if args.rehearse:
+        return int(not all((sample["response"] or "").strip() for sample in samples))
     return int(not all(sample["passed"] for sample in samples))
 
 

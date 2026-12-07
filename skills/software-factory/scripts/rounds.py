@@ -208,6 +208,8 @@ def call_context(run, record, folder):
         f"Permitted file paths/subtrees: {json.dumps(run['allow'])}. "
         "Read applicable AGENTS.md and repository instructions. Edit only when you can explain "
         "how a change preserves the contract and reduces complexity. Keeping the design is valid. "
+        "Look for new machinery an existing repository or platform capability can replace. "
+        "Check its behavior for current callers, including failures, before consolidating. "
         "Review comments and docstrings in the branch delta. Remove narration. If a comment "
         "justifies an internal workaround, inspect the symbol and simplify it within scope. "
         "For a recurring mistake, prefer a clearer API or a focused executable check, reusing "
@@ -222,7 +224,7 @@ def call_context(run, record, folder):
     )
 
 
-def assess_prompt(record, folder):
+def assess_prompt(run, record, folder):
     records = []
     for check in record["checks"]:
         with (folder / check["log"]).open("rb") as f:
@@ -234,7 +236,11 @@ def assess_prompt(record, folder):
         )
     return (
         "Assess the coordinator's check results for your changes. State the behavior covered, "
-        "what became simpler, and limitations. If satisfied, end with exactly STATUS: VERIFIED. "
+        f"what became simpler, and limitations. The agreed requirements are: {run['task']}\n"
+        "On the penultimate line write CONTRACT GAPS: followed by any required behavior this edit "
+        "removed, changed without approval, or touched without evidence of preservation. Write "
+        "CONTRACT GAPS: none when there are no such gaps. Unrelated limitations belong in the prose. "
+        "Only with no gaps and passing checks, end with exactly STATUS: VERIFIED. "
         "If a repair is needed, explain why and end with exactly STATUS: REPAIR. "
         "Use the reported exit codes and output below as your test evidence. Check scripts and logs "
         "can be outside the worktree. Do not open those paths. When the output does not identify "
@@ -324,10 +330,13 @@ def consume_call(run, record, folder, recover):
     record.update(session_id=session, model_reported=receipt.get("model_reported"))
     text = receipt["text"].strip()
     if call["kind"] == "assess":
-        last = text.splitlines()[-1] if text else ""
-        if last == "STATUS: VERIFIED" and all(c["exit"] == 0 for c in record["checks"]):
-            record["phase"] = "commit"
-        elif last in {"STATUS: REPAIR", "STATUS: VERIFIED"}:
+        lines = text.splitlines()
+        last = lines[-1] if lines else ""
+        gaps = lines[-2] if len(lines) >= 2 else ""
+        if last == "STATUS: VERIFIED" and gaps.startswith("CONTRACT GAPS: "):
+            passed = all(check["exit"] == 0 for check in record["checks"])
+            record["phase"] = "commit" if passed and gaps == "CONTRACT GAPS: none" else "repair"
+        elif last == "STATUS: REPAIR":
             record["phase"] = "repair"
         else:
             if not recover:
@@ -450,7 +459,7 @@ def execute(run, folder, recover=False, accepted_head=None):
                     "Candidate changed after checks. Inspect it before continuing."
                 )
             ensure_checked_working_inputs(run, record)
-            assessment = assess_prompt(record, folder)
+            assessment = assess_prompt(run, record, folder)
             check_branch(run)
             if rev(run["repo"], "HEAD") != record["input"]:
                 raise Pending("The checked-out revision changed before assessment.")
@@ -466,7 +475,7 @@ def execute(run, folder, recover=False, accepted_head=None):
                 record,
                 folder,
                 "repair",
-                "Implement the scoped repair you identified from the check results. "
+                "Implement the scoped repair identified in your assessment. Restore the prior behavior if its replacement cannot be verified. "
                 "The coordinator will rerun validation in this session.",
                 "",
             )

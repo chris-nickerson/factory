@@ -24,6 +24,8 @@ Say what is still open: known gaps, decisions waiting on someone and checks that
 
 Show how you know. Give the most relevant observation, and link to the evidence when available. Describe the result in product terms ("the exporter wrote five rows"); a test can pass, fail or check that result. Attribute supplied results to the test run, and say "I ran" only for checks you performed yourself. Group checks that support the same claim, and say which material cases remain untested.
 
+When the order of events matters, put a short recording beside the claim it supports. Name the action and result so a reviewer can decide whether to play it, and include the tested revision and relevant setup. If the media is in a comment, link directly to that comment from the PR description. Follow the [PR evidence guide](pr-evidence.md) to publish the artifact and check that reviewers can open it.
+
 Show the same case before and after. If one sentence explains the cause, use it. When the reader would have to sketch what happened, choose the smallest illustration that explains the result. Hold the input and conditions fixed, use the same labels and units, and end with what a user or caller observes. Use aligned timelines for a deadline, a table for a decision, a short trace for a handoff, or sample input and output for an API contract.
 
 In this fictional PR, the author ran the same export on both revisions:

@@ -82,6 +82,8 @@ In the same change, update or remove any documentation that the code change make
 
 Sentence-length and terminology reports can find passages worth reading. Judge the result by whether readers can complete the task and preserve the contract.
 
+When adding workflow guidance, put the trigger and the expected action at the step where the agent needs them. Keep tool instructions in the reference. Exercise the workflow with a representative request that leaves the new instruction unstated. Observe what the agent does or tells the caller at that step. Include a neighboring case where taking that action would be inappropriate. [Choose model evidence](local.md#when-a-model-controls-the-outcome).
+
 ## Record the reason for a change
 
 Explain why you made a change in the commit message and PR description. A reader finds that history with `git log`, `git blame` and the PR. When a mistake keeps happening, add a test or check that catches it.

@@ -200,6 +200,21 @@ def snapshot(repo, *, plain_directory=False, worktree_only=False, contents_excep
         digest.update(len(value).to_bytes(8, "big"))
         digest.update(value)
 
+    def hash_linked_entry(root, entry):
+        field(os.fsencode(entry.relative_to(root)))
+        mode = entry.lstat().st_mode
+        field(str(mode).encode())
+        if entry.name == ".git":
+            raise ValueError(f"Cannot verify Git metadata in linked directory: {entry}")
+        if stat.S_ISDIR(mode):
+            for child in sorted(entry.iterdir()):
+                hash_linked_entry(root, child)
+        elif stat.S_ISREG(mode):
+            with entry.open("rb") as stream:
+                field(hashlib.file_digest(stream, "sha256").digest())
+        else:
+            raise ValueError(f"Cannot verify entry in linked directory: {entry}")
+
     is_git = not plain_directory and (
         git(repo, "rev-parse", "--is-inside-work-tree", check=False).stdout.strip()
         == b"true"
@@ -276,13 +291,23 @@ def snapshot(repo, *, plain_directory=False, worktree_only=False, contents_excep
             elif dest.is_dir() and (release := installed_skill_release(p, dest)):
                 field(release.encode())
             elif dest.is_dir() and dest.is_relative_to(repo):
-                # The source set hashes files in an internal link's target separately.
-                # An ignored directory or uninitialized checkout cannot be verified this way.
-                prefix = os.fsencode(dest.relative_to(repo)) + b"/"
-                if dest != repo and not any(item.startswith(prefix) for item in paths):
+                relative = dest.relative_to(repo)
+                prefix = os.fsencode(relative) + b"/"
+                if dest == repo or any(item.startswith(prefix) for item in paths):
+                    continue
+                # Git omits ignored descendants, even when a tracked link exposes them.
+                if (
+                    not is_git
+                    or ".git" in relative.parts
+                    or git(
+                        repo, "check-ignore", "-q", "--", f"./{relative}", check=False
+                    ).returncode != 0
+                ):
                     raise ValueError(
                         f"Directory link {p} points outside the verified source set"
                     )
+                field(b"linked directory")
+                hash_linked_entry(dest, dest)
             else:
                 raise ValueError(
                     f"Cannot bind directory or special-file link {p} to this source set"

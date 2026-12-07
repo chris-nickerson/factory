@@ -5,21 +5,29 @@ description: Use Factory for software engineering work from the first question t
 
 # Software Factory
 
+## Carry decisions and evidence through delivery
+
+Use these steps when working directly, adding a specific Factory step or running full delivery. On resume, pick up the choices, promised evidence and open items in the existing brief.
+
+1. **Before committing to a design**, trace the caller's current path and find the repository rules. Compare viable approaches where they would materially change the experience, maintenance or recovery. If a consequential preference is still open, [give the caller the trade-off and your recommendation](references/engineering.md#consequential-design-choices). Ask for their choice with the host's question tool when available. Wait before consensus, edits or checks that depend on the answer. Carry the answer into the brief and acceptance checks.
+2. **Before editing for a PR**, tell the caller what the reviewer should observe, how you will show it and where you will put it. Put that decision in the existing progress update and, when you save or hand off the task, in its brief. Plan the capture with the verification run. Use a short video when the sequence or timing is part of what the reviewer needs to see, or when requested. Use a screenshot for a still result, actual output for a command or API result, and check results for preserved behavior. Follow the repository's rules and the [PR evidence guide](references/pr-evidence.md).
+3. **Before handing off**, compare the result with the agreed choices and promised evidence. Revisit a decision if what you observe changes the trade-off. For a PR, confirm the published head and state, open its evidence through the PR and check what it shows on that revision. If evidence is stale, refresh it. If capture or publication fails, share the best safe evidence allowed and name the gap. Keep explicitly required evidence outstanding until reviewers can access it or the caller accepts a substitute.
+
 ## Choose how to implement a change
 
-Read the request, the repository instructions and the affected code. Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. A request to raise a PR says where to deliver the work. Choose how to get there with engineering judgment.
+Identify what success looks like to the caller, how the change could fail and what evidence would reveal that failure. Check whether an existing setting, API or code path already delivers it. If a change is needed, look first for a repository or platform capability that fits its error handling and other guarantees. Add a dependency or abstraction when it solves a concrete need that the simpler path leaves open.
 
-- **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one. That can be sufficient evidence for the PR.
+- **Work directly** when the behavior is understood, easy to exercise and inexpensive to reverse. Implement the change, inspect the diff, observe the result through its normal entry point and run the repository's required checks. For a change to the pacing of a reveal, watch the transition in the app, including its reduced-motion path if it has one.
 - **Add a specific Factory step** when it answers a question direct checks leave open. Freeze a check when you need the same evidence across revisions. Ask an independent reviewer to trace a subtle interaction. Use a fresh simplification pass when the implementation has more moving parts than the behavior needs. Each can be useful on its own.
 - **Use [full delivery](references/delivery.md)** when the user requests it, when they ask you to carry an independent design through implementation, or when the work warrants both design consensus and fresh simplification. Agreed behavior can still leave consequential engineering choices. Settle those choices before implementation and simplify the checked change before final review.
 
 For consequential work, tell the caller which route you chose and why before editing.
 
-Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work whose question is answered. Keep explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains. For a PR, confirm its head and requested state on the forge.
+Reassess as you learn. If a timing change turns out to control a save, exercise interruption and replay before treating it as visual polish. If exercising the real path settles a concern, drop optional work whose question is answered. Keep explicit user requirements, repository gates and checks already agreed for the run. At handoff, say what you observed on the final change and where uncertainty remains.
 
 ## Carry the request into execution
 
-Keep the goal, permitted actions and stopping point clear. When handing work to another session or starting a saved run, write an internal brief with the context it needs. Separate observations from hypotheses. Keep exact errors, public contracts and verified constraints. Leave open implementation choices to the agent. For code changes, include comment and documentation review.
+Keep the goal, permitted actions and stopping point clear. When handing work to another session or starting a saved run, write an internal brief with the context it needs. Separate observations from hypotheses. Keep exact errors, public contracts and verified constraints. For a code change, trace the caller's actual entry point and the nearest existing check, then start with the missing behavior and leave implementation choices open. Before adding a test, say which plausible mistake the existing check would miss, and prefer a one-time probe when the question concerns this delivery alone. For code changes, include comment and documentation review.
 
 Pass the relevant brief with `--task` to `factory start`, `consensus` or `simplify`. When the user steers the task, carry forward requirements that still apply, and start a new run if the saved task or checks conflict. Ask only when a remaining decision needs the user's judgment.
 
@@ -47,6 +55,7 @@ When using a separate model session, run `factory roles` to see the available ha
 | Build | Hill-climb an outcome over successive experiments | Use the [hill-climbing workflow](references/hill-climbing.md) to choose the next trial and decide which change to keep. |
 | Verify | Run repeatable checks or get an independent review of a scoped diff | Use a frozen contract and the requested checks or review. [Local workflow](references/local.md) |
 | Ship | Write or revise a PR description | Use the [PR writing guide](references/pr-descriptions.md) and the target repository's template. |
+| Ship | Show working behavior in a PR | Use the [PR evidence guide](references/pr-evidence.md) to choose, capture and publish evidence reviewers can open. |
 | Ship | Prepare an existing PR for review or babysit one | Use the [PR review workflow](references/delivery.md#pr-review-workflow). |
 | Ship | Build, babysit or land a stack of dependent PRs | Follow [stack delivery](references/stacks.md) for the requested endpoint and each PR's current base and head. |
 | Learn | Attach a real-world correction to a prior run | Use `factory outcome` with the relevant run and observed behavior. [Later outcomes](references/local.md#later-outcomes) |
@@ -58,9 +67,9 @@ For a check-only request, run the local checks, and add the review step if the r
 
 [Engineering judgment](references/engineering.md) applies whichever route carries the work.
 
-- Before freezing acceptance checks, [surface consequential design choices](references/engineering.md#consequential-design-choices) to the developer or supervising agent, including on tasks without consensus.
 - When a change gives a component that other features share a rule for one feature, [decide where each part lives](references/engineering.md#keep-a-features-rules-out-of-shared-components) before implementing it.
 - When implementing or reviewing a change, [choose which tests to keep](references/engineering.md#choose-which-tests-to-keep). Before you expand the suite, name the regression that existing coverage would miss.
+- When reviewing a change, trace the work it adds to a representative operation, and count calls, bytes or allocations where the diff makes the cost clear. When a plausible regression or a performance requirement depends on workload, use the [performance procedure](references/diagnostics.md) to compare the affected path under the same conditions.
 - For changes to stored data, concurrent writers, replicas, event processing or data-system performance, select a [failure history and consumer observation](references/data-systems.md) when designing or reviewing the contract.
 - Choose evidence by what controls the outcome. If the product depends on a model making a decision, observe that decision through the target's supported model and execution path. For behavior determined by code, exercise the code directly. [Choosing model evidence](references/local.md#when-a-model-controls-the-outcome)
 - When selecting simplification, pass the number of useful independent passes with `--rounds`. A focused cleanup can take one pass. Choose more when several interacting parts need successive fresh reads. Finish the selected rounds. Keep the default [model tier](references/roles.md#choose-a-model-tier) for routine work. Use `--tier frontier` for consensus or simplification when the design is hard, explanations compete or a missed defect would be costly.

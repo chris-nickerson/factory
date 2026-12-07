@@ -15,11 +15,10 @@ simplifier = ["claude", "codex"]
 consensus-a = ["codex", "claude"]
 consensus-b = ["claude", "codex"]
 
-# The model family each harness uses for a tier. `frontier` is the most
-# capable family and `standard` is the cheaper one for repeated turns.
+# The model family each harness uses for a tier. Tiers can share a family.
 [models.claude]
 standard = "opus"
-frontier = "fable"
+frontier = "opus"
 
 [models.codex]
 standard = "sol"

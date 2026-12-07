@@ -238,6 +238,31 @@ class FactoryTests(unittest.TestCase):
         )
         self.cli("check", run, code=1)
 
+    def test_tracked_link_binds_only_the_linked_ignored_directory(self):
+        (self.repo / ".gitignore").write_text("node_modules/\n")
+        link = self.repo / "skill"
+        link.symlink_to("node_modules/pkg/skill")
+        self.git("add", ".gitignore", "skill")
+        self.git("commit", "-qm", "link packaged skill")
+        (self.repo / "maths.py").write_text("def add(a,b): return a+b\n")
+        run = self.start()
+        self.cli("check", run)
+        link.resolve().mkdir(parents=True)
+        reference = link / "reference.md"
+        reference.write_text("installed")
+        self.assertEqual(
+            self.cli("status", run, code=2)["claims"]["sum"]["status"], "STALE"
+        )
+        self.cli("check", run)
+        (link.resolve().parent / "other.md").write_text("unrelated")
+        self.assertEqual(self.cli("status", run)["status"], "VERIFIED")
+        reference.write_text("updated")
+        self.assertEqual(
+            self.cli("status", run, code=2)["claims"]["sum"]["status"], "STALE"
+        )
+        (link / "nested").symlink_to(self.home)
+        self.assertIn("Cannot verify entry", self.cli("status", run, code=2)["error"])
+
     def test_review_rejects_hidden_index_flags(self):
         run = self.start(extra=("--require-review",))
         self.git("update-index", "--assume-unchanged", "maths.py")
@@ -308,7 +333,7 @@ class FactoryTests(unittest.TestCase):
         fake.chmod(0o755)
         self.env["PATH"] = str(bin_dir) + os.pathsep + self.env["PATH"]
         report = self.cli(
-            "review", run, "--timeout", "1", "--model", "gpt-fixture", code=1
+            "review", run, "--single", "--timeout", "1", "--model", "gpt-fixture", code=1
         )
         self.assertEqual(report["review"], "FINDINGS")
         reviewer = report["review_receipt"]["reviewer"]
@@ -318,25 +343,88 @@ class FactoryTests(unittest.TestCase):
         )
         self.assertEqual(report["review_receipt"]["model_identity"], "unreported")
 
-    def test_review_with_only_suggestions_passes_the_gate(self):
+    def test_verified_findings_control_the_review_gate(self):
         run = self.start(extra=("--require-review",))
         (self.repo / "maths.py").write_text("def add(a,b): return a+b\n")
         bin_dir = self.home / "bin"
         bin_dir.mkdir()
         fake = bin_dir / "codex"
-        fake.write_text(
-            "#!/usr/bin/env python3\nimport sys,json,uuid\ns=sys.stdin.read()\n"
-            "assert 'Blocking' in s and 'Suggestion' in s\n"
-            "for event in [{'type':'thread.started','thread_id':str(uuid.uuid4())},"
-            "{'type':'item.completed','item':{'type':'agent_message',"
-            "'text':'Suggestion: also add two negatives.\\nVERDICT: CLEAR'}},"
-            "{'type':'turn.completed'}]: print(json.dumps(event))\n"
-        )
+        fake.write_text("""#!/usr/bin/env python3
+import json, os, sys, uuid
+prompt = sys.stdin.read()
+case = os.environ["FIXTURE_VERDICT"]
+
+def finding(title, classification="Blocking"):
+    return dict(title=title, classification=classification, location="maths.py:1",
+                trigger=f"Trigger for {title}", fix=f"Fix for {title}")
+
+if 'Choose zero to two review lenses' in prompt:
+    result = {"lenses": ["completeness"]}
+elif "# Correctness, Error Handling & Types" in prompt:
+    assert "# Analysis Standards" in prompt and "correct addition" in prompt
+    result = {"findings": [finding("False claim"), finding("Narrow claim")]}
+elif "# Completeness & Scope" in prompt:
+    result = {"findings": [finding("Extra case", "Suggestion"), finding("Redundant case", "Suggestion")]}
+else:
+    assert "# Finding Verification" in prompt and "steelman" in prompt
+    supplied = json.loads(prompt.split("Return exactly one entry for each supplied id.\\n")[-1]
+                         .split("\\n\\nTask:", 1)[0])
+    ids = [row["id"] for row in supplied]
+    outcomes = {"B1": "FALSE POSITIVE", "B2": case,
+                "S1": "VALID", "S2": "FALSE POSITIVE"}
+    assert ids in (["B1"], ["B2"], ["S1", "S2"]), ids
+    result = {"findings": [
+        dict(**{**row, "classification": "Suggestion" if case == "PARTIALLY VALID" else row["classification"]},
+             verdict=outcomes[row["id"]], case_for="maths.py:1", case_against="maths.py:1",
+             reasoning="Checked both paths in maths.py:1")
+        for row in supplied
+    ]}
+for event in [
+    {"type": "thread.started", "thread_id": str(uuid.uuid4())},
+    {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(result)}},
+    {"type": "turn.completed"},
+]:
+    print(json.dumps(event))
+""")
         fake.chmod(0o755)
         self.env["PATH"] = str(bin_dir) + os.pathsep + self.env["PATH"]
         self.cli("check", run, code=2)
-        report = self.cli("review", run, "--model", "gpt-fixture")
-        self.assertEqual((report["status"], report["review"]), ("VERIFIED", "CLEAR"))
+        for verdict, expected, code, first_round in (
+            ("UNRESOLVED", "BLOCKED", 2, True),
+            ("VALID", "FINDINGS", 1, True),
+            ("PARTIALLY VALID", "CLEAR", 0, False),
+        ):
+            with self.subTest(verdict=verdict):
+                if not first_round:
+                    (self.repo / "maths.py").write_text("def add(a,b): return b+a\n")
+                    self.cli("check", run, code=2)
+                self.env["FIXTURE_VERDICT"] = verdict
+                result = self.cli("review", run, "--model", "gpt-fixture", code=code)
+                self.assertEqual(result["review"], expected)
+                self.assertEqual(self.cli("status", run, code=code)["review"], expected)
+                receipt = result["review_receipt"]
+                artifacts = Path(result["artifacts"])
+                expected_turns = ["correctness", "verify-B1", "verify-B2"]
+                expected_lenses = ["correctness"]
+                if first_round:
+                    expected_turns = [
+                        "select", "correctness", "completeness",
+                        "verify-B1", "verify-B2", "verify-suggestions",
+                    ]
+                    expected_lenses.append("completeness")
+                self.assertEqual(receipt["lenses"], expected_lenses)
+                turns = receipt["turns"]
+                self.assertEqual([turn["name"] for turn in turns], expected_turns)
+                sessions = {json.loads((artifacts / turn["receipt"]).read_text())["session_id"]
+                            for turn in turns}
+                self.assertEqual(len(sessions), len(turns))
+                report = (artifacts / receipt["report"]).read_text()
+                self.assertNotIn("False claim", report)
+                self.assertNotIn("Redundant case", report)
+                self.assertEqual("Extra case" in report, first_round)
+                section = {"CLEAR": "Suggestions", "FINDINGS": "Blockers",
+                           "BLOCKED": "Unresolved blockers"}[expected]
+                self.assertIn("Narrow claim", report.split(f"## {section}", 1)[1].split("\n## ", 1)[0])
 
     def test_reviewer_without_a_shell_reads_the_diffs_and_states_the_reduction(self):
         run = self.start(extra=("--require-review",))
@@ -350,9 +438,10 @@ class FactoryTests(unittest.TestCase):
         fake.write_text(
             "#!/usr/bin/env python3\nimport sys,json\ns=sys.stdin.read()\nargs=sys.argv\n"
             "assert '+def add(a,b): return 123' in s and '+def add(a,b): return a+b' in s and 'notes.txt' in s\n"
-            "assert 'Bash' not in ' '.join(args) and args[args.index('--model')+1]=='fable'\n"
+            "assert 'Bash' not in ' '.join(args) and args[args.index('--model')+1]=='opus'\n"
             "print(json.dumps({'subtype':'success','session_id':args[args.index('--session-id')+1],"
-            "'modelUsage':{'claude-fable-fixture':{}},'result':'Correct.\\nVERDICT: CLEAR'}))\n"
+            "'modelUsage':{'claude-opus-fixture':{}},"
+            "'result':json.dumps({'lenses':[]} if 'Choose zero to two' in s else {'findings':[]})}))\n"
         )
         fake.chmod(0o755)
         self.env["PATH"] = str(bin_dir) + os.pathsep + self.env["PATH"]
@@ -363,7 +452,7 @@ class FactoryTests(unittest.TestCase):
         self.assertIn("shares a vendor with the hosting session", report["review_reductions"][0])
         receipt = report["review_receipt"]
         self.assertEqual(receipt["reviewer"]["selector"], "frontier")
-        self.assertEqual(receipt["model_reported"], "claude-fable-fixture")
+        self.assertEqual(receipt["model_reported"], "claude-opus-fixture")
         self.assertEqual(receipt["model_identity"], "matched")
         self.assertEqual(self.cli("status", run)["review_reductions"], report["review_reductions"])
 
@@ -384,7 +473,7 @@ class FactoryTests(unittest.TestCase):
         self.env["PATH"] = str(bin_dir) + os.pathsep + path
         self.cli("check", run, code=2)
         self.assertEqual(
-            self.cli("review", run, "--reviewer", "codex:default")["review"], "CLEAR"
+            self.cli("review", run, "--single", "--reviewer", "codex:default")["review"], "CLEAR"
         )
         fake.unlink()
         git_only = self.home / "git-only"
