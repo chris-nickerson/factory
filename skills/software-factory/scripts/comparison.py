@@ -108,19 +108,23 @@ def register(sub):
         "compare",
         help="Replay a command in two directories and compare stdout and elapsed time",
     )
-    parser.add_argument("--before", type=Path, required=True)
-    parser.add_argument("--after", type=Path, required=True)
+    parser.add_argument(
+        "--before", type=Path, required=True, help="checkout at the accepted revision"
+    )
+    parser.add_argument(
+        "--after", type=Path, required=True, help="checkout with the candidate change"
+    )
     parser.add_argument(
         "--trials",
         type=int,
         default=1,
-        help="Pairs of runs, alternating which directory runs first",
+        help="pairs of runs, alternating which directory runs first",
     )
     parser.add_argument(
-        "--timeout", type=int, help="Maximum seconds per supervised sample"
+        "--timeout", type=int, help="maximum seconds per supervised sample"
     )
     parser.add_argument(
-        "argv", nargs=argparse.REMAINDER, help="Command and arguments after --"
+        "argv", nargs=argparse.REMAINDER, help="command and arguments after --"
     )
     parser.set_defaults(action=compare)
 

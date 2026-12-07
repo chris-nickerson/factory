@@ -22,11 +22,11 @@ The report shows:
 - `harnesses`: each supported CLI, whether it is installed and signed in, and what it can do.
 - `roles`: for each role, the harness, the model argument Factory will pass, where the choice came from, and any reduced assurance. `SIGNED_OUT` means the chosen harness needs a login before the role can run.
 
-A login check cannot prove model access. The first live turn does.
+A login check cannot prove model access; only the first live turn does.
 
 ## Override a role for one run
 
-Pass a role spec to the command that uses the role.
+A role spec names the harness and model for one role. Pass it to the command that uses the role.
 
 ```sh
 factory review RUN_ID --reviewer claude
@@ -42,7 +42,7 @@ A spec has three forms:
 | `HARNESS:MODEL` | Use this harness and this model. |
 | `:MODEL` | Keep the harness Factory resolved and change only the model. |
 
-`MODEL` is a tier, `default`, a model family, or a complete model name. When the user names a harness or model for a job, pass it with the role's flag.
+`MODEL` is a tier, `default`, a model family or a complete model name. When the user names a harness or model for a job, pass it with the role's flag.
 
 ## Choose a model tier
 
@@ -72,7 +72,7 @@ factory simplify --tier frontier --rounds 3 --base trunk --task '...' --check '.
 factory review RUN_ID --tier standard
 ```
 
-The [built-in policy](../scripts/defaults.toml) maps each tier to a model family for each harness. Factory's code names no model. Claude Code accepts a family name directly. Codex accepts only complete model names, so Factory asks `codex debug models` which listed model currently carries the family. If the catalog is unavailable, a default role uses Codex's own default model and reports the reduction. A tier you asked for by name fails with the choice to make: set the role to `codex:default`, or name a model yourself, which Factory passes to Codex as written.
+The [built-in policy](../scripts/defaults.toml) maps each tier to a model family for each harness, and Factory's code names no model. Claude Code accepts a family name directly. Codex accepts only complete model names, so Factory asks `codex debug models` which listed model currently carries the family. If that catalog is unavailable, a default role uses Codex's own default model and reports the reduction. A tier you asked for by name fails with the choice to make: set the role to `codex:default`, or name a model yourself, which Factory passes to Codex as written.
 
 ## Set your own defaults
 
@@ -87,7 +87,7 @@ simplifier = "claude:frontier"
 standard = "sonnet"
 ```
 
-A project can declare the same tables in its `software-factory.toml`. The project file may be part of the change under review, so Factory ignores its role settings until you approve them. Read the settings, then run `factory roles --repo . --approve`. A later edit to those tables needs a new approval.
+A project can declare the same tables in its `software-factory.toml`. The project file may be part of the change under review, so Factory ignores its role settings until you approve them. Read the settings, then run `factory roles --repo . --approve`. A later edit to those tables needs another approval.
 
 Factory resolves each role in this order and reports which source decided:
 
@@ -98,19 +98,15 @@ Factory resolves each role in this order and reports which source decided:
 
 ## How Factory chooses a default
 
-Factory considers the harnesses that are installed, signed in and able to do the role's job.
+Factory considers the harnesses that are installed, signed in and able to do the role's job. The simplifier is Claude Code when it is available, otherwise Codex. Consensus uses Codex for A and Claude Code for B when both are available, so the participants come from different vendors.
 
-- **Simplifier.** Claude Code when it is available, otherwise Codex.
-- **Reviewer.** A harness from a different vendor than whoever last changed the code. After a completed simplification run that changed the branch, that writer is the simplifier. Otherwise Factory treats the hosting session as the probable author. With no writer signal, Factory prefers Codex.
-- **Consensus.** Codex for A and Claude Code for B when both are available, so the participants come from different vendors.
-
-On a machine with both harnesses, a branch simplified by Claude Code is reviewed by Codex. A review started from a Codex session with no simplification is reviewed by Claude Code.
+The reviewer comes from a different vendor than the writer, the session that last changed the code. After a completed simplification run that changed the branch, the writer is the simplifier. Otherwise Factory treats the hosting session as the probable writer. With no writer signal, Factory prefers Codex.
 
 Factory finds the host from the nearest agent process above it, then from environment variables the host sets. A session started inside another agent's terminal inherits the outer agent's variables, which is why the process decides first. Set `FACTORY_HOST` to a harness name or `none` when the detection is wrong.
 
 ## Reduced assurance
 
-With one harness, Factory still fills every role. It states what the result is worth less for:
+With only one harness, Factory still fills every role and states how the result is weaker:
 
 | Statement | What it means |
 | --- | --- |
@@ -121,7 +117,7 @@ With one harness, Factory still fills every role. It states what the result is w
 | Both consensus participants come from one vendor | The participants use different models from the same vendor. |
 | The role uses the harness default model | The harness could not list its models, so Factory could not resolve the role's default tier. |
 
-A reduction appears in the `reductions` field of the role report, in a review's `review_reductions` and receipt, and in a consensus result. A reduced review still satisfies `--require-review`. Report each reduction to the user with the result. If the user requires an independent vendor, install and sign in to a second harness, then rerun the step.
+Each reduction appears in the `reductions` field of the role report, in a review's `review_reductions` and receipt, and in a consensus result. A reduced review still satisfies `--require-review`. Report each reduction to the user with the result. If the user requires an independent vendor, install and sign in to a second harness, then rerun the step.
 
 ## What each harness provides
 
@@ -138,4 +134,4 @@ Each turn's receipt records the model Factory requested as `model_requested`, th
 
 ## Saved runs
 
-A run saves its role bindings when it starts. `resume` and `status` reuse the saved harness and model, whatever the configuration says now. Runs saved before roles existed keep their original assignment: Claude Code with `opus` for simplification, and Codex for A with Claude Code for B in consensus.
+A run saves its role bindings when it starts. `resume` and `status` reuse the saved harness and model, whatever the current configuration says. A run saved without role bindings keeps a fixed assignment: Claude Code with `opus` for simplification, and Codex for A with Claude Code for B in consensus.

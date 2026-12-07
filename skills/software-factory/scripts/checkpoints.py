@@ -224,7 +224,7 @@ def push_destination(repo, remote):
         git(repo, "remote", "get-url", "--push", "--all", remote)
     ).splitlines()
     if len(urls) != 1 or urls[0].startswith("-"):
-        raise Pending("The push profile needs exactly one identifiable push URL.")
+        raise Pending("--push needs a remote with exactly one push URL that does not start with -.")
     return urls[0]
 
 

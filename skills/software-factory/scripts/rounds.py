@@ -288,7 +288,8 @@ def consume_call(run, record, folder, recover):
     call = record["calls"][-1]
     receipt_path = folder / call["name"] / "receipt.json"
     if not receipt_path.exists():
-        # The adapter persists its starting receipt before spawning a provider.
+        # run_turn saves this receipt before it launches the worker, so its absence
+        # means no provider call started and recovery cannot duplicate one.
         if not recover:
             raise Pending(
                 "This call has no launch receipt. Inspect the workspace and use --recover to retry."
@@ -677,7 +678,9 @@ def handle(args):
 
 
 def register(subparsers):
-    p = subparsers.add_parser("simplify", description=__doc__)
+    p = subparsers.add_parser(
+        "simplify", help="Run checkpointed simplification rounds", description=__doc__
+    )
     p.add_argument(
         "--rounds", type=int, choices=(1, 2, 3), help="fresh simplifier rounds (default 3)"
     )
@@ -685,7 +688,7 @@ def register(subparsers):
     p.add_argument(
         "--simplifier",
         metavar="SPEC",
-        help="HARNESS[:MODEL] or :MODEL for this run, such as claude:frontier",
+        help="the harness and model for this run, as HARNESS[:MODEL] or :MODEL, such as claude:frontier",
     )
     p.add_argument(
         "--commit-subject", help="checkpoint subject required by the target repository"
@@ -716,7 +719,7 @@ def register(subparsers):
         metavar="FULL_SHA",
         help="resume after inspecting an unmarked checkpoint commit",
     )
-    p.add_argument("--resume", metavar="RUN_ID")
+    p.add_argument("--resume", metavar="RUN_ID", help="continue or inspect a saved run")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--status", action="store_true", help="inspect a saved run")
     group.add_argument(

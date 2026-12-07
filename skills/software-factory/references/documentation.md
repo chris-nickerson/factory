@@ -1,15 +1,12 @@
 # Write and maintain documentation
 
-Write for a capable reader who missed the conversation. Lead with what the reader can do or what result they should expect. This guide applies to documentation, agent instructions, pull requests, walkthroughs, CLI text and code comments.
+This guide covers documentation, agent instructions, pull requests, walkthroughs, CLI text and code comments. Write for a capable reader who missed the conversation, and lead with what that reader can do or what result to expect.
 
-## Write in plain technical English
+## Write in Factory's voice
 
-Write like you’re explaining the work to a teammate. In the README, use first person when you say why Factory exists or what you want it to become. In a procedure, speak to the person doing the work. Give a real request, command or result when it helps the reader see what you mean.
+<a id="write-in-plain-technical-english"></a>
 
-- Name the actor, action and object. Put a condition before an action when the reader must check it first.
-- Use one main thought per sentence. Keep a condition or reason with the action when the reader needs both to make a decision.
-- Use the same term for the same thing. Explain Factory terms on first use. Match names the reader sees in code, commands and output.
-- Use headings that answer a reader's question. Give each numbered step one action. Put prerequisites, commands and expected results where the reader needs them.
+Write everything in [Factory's voice](voice.md). In the README, use the first person when you say why Factory exists or what you want it to become. In a procedure, speak to the person doing the work. Give each thing one name, use the names the reader sees in code, commands and output, and write headings that answer a reader's question.
 
 | Reader's task | What to write |
 | --- | --- |
@@ -24,30 +21,22 @@ For pull request descriptions, start from the [PR writing guide](pr-descriptions
 
 ## Explain how something works
 
-Start with the smallest situation in which the reader needs the idea. Give them something they can picture or follow, such as one retry, one message or one row. Show where the simple approach runs out. Introduce the new mechanism and its name when they answer a question the reader already has.
-
-Carry the same example through the mechanism. Follow the order in which things happen and show what each step changes. When a failure or a trade-off matters, change one condition in the example and follow it again. Say what the caller sees, which assumption the result depends on, and what a different design would cost. A timeline, table or diagram earns its place when it helps the reader check that reasoning.
-
-> The exporter writes page two, then saves the number of the next page. If it stops after both steps, the retry can start at page three. Now suppose it stops between the two steps. The last saved number still points to page two, so the retry can write that page again. If duplicates matter, the reader needs to know what makes writing page two twice safe.
-
-Use this approach for explanations and walkthroughs. Keep direct instructions and reference entries as short as the reader's task allows. In a walkthrough, ask the reader to predict one outcome from the mechanism you just explained, then show the result and its cause.
-
-Charles Petzold builds an abstraction from cases the reader can already reason about. Martin Kleppmann starts with a simple case, states the assumptions, and changes a condition to expose the trade-off. [Petzold's sample chapter from Code](https://ptgmedia.pearsoncmg.com/images/9780137909100/samplepages/9780137909100_Sample.pdf) · [Kleppmann's chapter on replication](https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/ch05.html)
+Start with the smallest situation in which the reader needs the idea, such as one retry, one message or one row, and show where the simple approach runs out before you introduce the mechanism that fixes it. Carry that one example through, and when a failure or a trade-off matters, change one condition and follow the example again. [Factory's voice](voice.md) describes how to write it. In a walkthrough, ask the reader to predict one outcome from the mechanism you just explained, then show the result and its cause.
 
 ## Factory terms
 
 | Term | Meaning |
 | --- | --- |
 | Contract | The claims and checks saved by `factory start`. A frozen contract keeps the same checks across revisions. |
-| Subject | The workspace fingerprint associated with the result. In a Git checkout, it includes HEAD, the index, tracked working files and unignored new files. |
-| Stale result | A result for a different subject. Use `factory check RUN_ID` for a stale check or `factory review RUN_ID` for a stale review. |
-| Checkpoint | The checked Git commit for a simplification round. A round with no edits can use the existing commit. |
+| Subject | The fingerprint of the workspace a result belongs to. In a Git checkout, the fingerprint covers `HEAD`, the index, tracked working files and untracked files that Git doesn't ignore. |
+| Stale result | A result for a different subject. Refresh a stale check with `factory check RUN_ID` and a stale review with `factory review RUN_ID`. |
+| Checkpoint | The checked Git commit for a simplification round. A round that makes no edits can reuse the existing commit. |
 | Receipt | A saved record of an operation, such as a model turn, check, review or publication. |
 | Role | A job Factory gives to a separate model session: `reviewer`, `simplifier`, `consensus-a` or `consensus-b`. |
-| Harness | The agent CLI that runs a model session, such as Codex or Claude Code. The host is the harness running the session that called Factory. |
+| Harness | The agent CLI that runs a model session, such as Codex or Claude Code. The host is the harness whose session called Factory. |
 | Reduced assurance | A statement that a result is worth less than the default, such as a review by the same vendor as the author. |
 
-Keep working files, the Git index and a committed tree distinct. A change can be present in one even when it is absent from another.
+Keep working files, the Git index and a committed tree apart in your writing. A change can be in one and missing from another.
 
 ## Examples from Factory
 
@@ -59,33 +48,44 @@ Keep working files, the Git index and a committed tree distinct. A change can be
 
 ## Keep facts in one place
 
-Keep one source for each fact. If the code or `--help` already gives a default or lists the flags, point readers there. Leave counts, timings and other details from a specific run out of maintained docs. They go stale quickly.
+Keep each fact in one source. When the code or `--help` already gives a default or lists the flags, point readers there. Leave counts, timings and other details of a single run out of maintained docs, because they go stale quickly.
 
 ## Review comments in the diff
 
-Read each changed comment, docstring and suppression beside the code it describes. Preserve license notices and public contracts, including inputs, outputs, errors and side effects. Keep a concise explanation where a reader could reasonably make the wrong change without knowing why the code is shaped that way. Remove narration, abandoned code and change history. If a comment says two values must always agree, consider deriving one from the other or enforcing the invariant at the write boundary.
+Read each changed comment, docstring and suppression beside the code it describes, along with the comments next to the changed lines. Keep a comment only when it is one of these:
 
-When a comment describes a workaround, follow it to the cause. For a dependency or platform constraint, verify the affected version and behavior using the pinned source, an upstream issue or a reproduction. Keep the reason near the affected call. If Factory or the target project owns the cause, fix it within the task's scope. For a cause outside scope, retain any explanation still needed for safe maintenance and report what remains.
+- License and legal notices.
+- Documentation of a public contract, including inputs, outputs, errors and side effects.
+- An explanation of behavior forced by something the project can't change, such as a dependency, platform, vendor or protocol, or a promise to records and installs that earlier releases already wrote.
+- A link to an issue or specification that explains a constraint the code can't express.
 
-For a lint or type-check suppression, identify the exact diagnostic and run the checker with the suppression removed. Fix a genuine defect. When the checker rejects a valid case, keep the narrowest justified exception.
+Delete the rest: narration of what the next line does, change history, banners and commented-out code. When you can't tell whether a comment qualifies, read the code it describes and follow any workaround to its cause, as described below. Delete the comment only if you still can't tell.
+
+When a comment explains a surprise in code the project owns, fix the surprise instead. Make the code say it with a clearer name, an extracted function, a type or an enforced check, then delete the comment. If a comment says two values must always agree, derive one from the other or enforce the invariant at the write boundary. When the reshaping falls outside the task's scope, keep the shortest explanation a maintainer needs to avoid the wrong change, and report the symbol as a follow-up.
+
+Words such as "important", "do not remove" and "too risky" are claims to check. Verify a justification against the current code or remove it, and don't shorten a justification you couldn't verify.
+
+When a comment describes a workaround, follow the workaround to its cause. For a dependency or platform constraint, verify the affected version and behavior against the pinned source, an upstream issue or a reproduction, and keep the reason near the affected call. When Factory or the target project owns the cause, fix it within the task's scope. When the cause is outside scope, keep any explanation still needed for safe maintenance and report what remains.
+
+For a lint or type-check suppression, identify the exact diagnostic and run the checker with the suppression removed. Fix a genuine defect. When the rule protects correctness or safety, change the code instead of keeping the suppression. When the checker rejects a valid case, keep the narrowest justified exception.
 
 ## Change documentation with the code
 
-Update or remove any documentation the code change makes false in the same change. Edit the existing explanation instead of appending an update. Reread the whole document and delete anything that no longer helps the reader.
+In the same change, update or remove any documentation that the code change makes false. Edit the existing explanation instead of appending an update. Reread the whole document and delete anything that doesn't help the reader.
 
 ## Review a writing change
 
-1. Read the changed text with the issue closed. Check whether a new reader can identify the next action, its conditions and its expected result.
+1. Read the changed text with the issue closed, and check that a new reader can find the next action, its conditions and its expected result.
 2. Trace changed strings to their consumers. Preserve protocol lines, pinned prompts, fixtures, license text and exact output that callers rely on. Keep existing public links and anchors usable.
 3. Make claims readers can check. Run changed examples as written, verify the links and run any repository test for links or examples. Exercise changed procedures, help and diagnostics through their entry points. For routing, check a neighboring request with a different correct outcome. Compare what the host loaded and what the agent attempted.
 4. [Review the changed comments and docstrings](#review-comments-in-the-diff) beside the code.
 
-Use sentence length and terminology reports to find passages worth reading. Judge the result by whether readers can complete the task and preserve the contract.
+Sentence-length and terminology reports can find passages worth reading. Judge the result by whether readers can complete the task and preserve the contract.
 
 When adding workflow guidance, put the trigger and the expected action at the step where the agent needs them. Keep tool instructions in the reference. Exercise the workflow with a representative request that leaves the new instruction unstated. Observe what the agent does or tells the caller at that step. Include a neighboring case where taking that action would be inappropriate. [Choose model evidence](local.md#when-a-model-controls-the-outcome).
 
 ## Record the reason for a change
 
-Explain why you made a change in the commit message and PR description. A reader can find the history with `git log`, `git blame` and the PR. If a mistake keeps happening, add a test or check that catches it.
+Explain why you made a change in the commit message and PR description. A reader finds that history with `git log`, `git blame` and the PR. When a mistake keeps happening, add a test or check that catches it.
 
-Keep the trail of a long run in Factory’s run records outside the checkout. Leave decision folders, notes files, dated reports, work diaries and agent changelogs out of the repository.
+Keep the trail of a long run in Factory's run records, outside the checkout. Leave decision folders, notes files, dated reports, work diaries and agent changelogs out of the repository.

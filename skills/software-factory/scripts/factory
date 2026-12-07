@@ -1,6 +1,6 @@
 #!/bin/sh
 """:"
-# Older installers run this file directly with Python to check a staged release.
+# Installers from earlier releases run this file directly with Python to check a staged release.
 case $0 in
     /*) entry=$0 ;;
     *) entry=./$0 ;;
@@ -63,7 +63,7 @@ def main():
     from workspace import inspect, repo_root
 
     parser = argparse.ArgumentParser(
-        description="Discover a checkout, capture verification, and coordinate engineering work."
+        description="Carry engineering work from the first question to a verified change: inspect a checkout, freeze and run checks, coordinate independent models, and keep a record of what was observed."
     )
     parser.add_argument(
         "--version",
@@ -71,16 +71,19 @@ def main():
         version="software-factory 0.1.0 (local evidence schema 1)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    doctor.register(sub)
     scan = sub.add_parser(
         "inspect",
         help="Find repository instructions, skills, and suggested commands without running project code",
     )
-    scan.add_argument("--repo", default=".")
+    scan.add_argument(
+        "--repo", default=".", help="checkout or path inside it (default current directory)"
+    )
     scan.add_argument(
         "--path",
         action="append",
         default=[],
-        help="Affected path, relative to the checkout root",
+        help="affected path, relative to the checkout root",
     )
 
     def discover(args):
@@ -94,17 +97,17 @@ def main():
         "update", help="Install the latest Factory from its origin's main branch"
     )
     upgrade.add_argument(
-        "--json", action="store_true", help="Print a machine-readable report"
+        "--json", action="store_true", help="print a machine-readable report"
     )
     upgrade.set_defaults(action=update, render=render_update)
-    comparison.register(sub)
-    doctor.register(sub)
-    evidence.register(sub)
     plan.register(sub)
-    walkthrough.register(sub)
-
     dialogue.register(sub)
+    evidence.register(sub)
     rounds.register(sub)
+    comparison.register(sub)
+    evidence.register_review(sub)
+    walkthrough.register(sub)
+    evidence.register_outcome(sub)
     args = parser.parse_args()
     pretty = hasattr(args, "render") and not args.json and sys.stdout.isatty()
     color = pretty and not os.environ.get("NO_COLOR")

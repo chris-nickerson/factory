@@ -332,8 +332,8 @@
         <p class="summary">$summary</p>
         <div class="actions"><a class="primary" href="#start">Start with the example</a><a href="#changes">See every change</a></div>
       </div>
-      <div class="snapshot">
-        <dl aria-label="Captured diff">
+      <div class="snapshot" role="group" aria-label="Captured diff">
+        <dl>
           <div><dt>Files changed</dt><dd>$file_count</dd></div>
           <div><dt>Lines</dt><dd aria-label="$added lines added, $removed lines removed"><span class="gain">+$added</span> <span class="loss">−$removed</span></dd></div>
           <div><dt>Explained in the walkthrough</dt><dd>$covered of $total changes</dd></div>
@@ -370,12 +370,12 @@
       </div>
       <p class="basis"><b>How we know:</b> $basis</p>
     </section>
-    <section id="walkthrough">
+    <section id="walkthrough" tabindex="-1">
       <h2>How it works</h2>
       <p class="lead">Follow the example through the code in $step_count steps. Each step shows the lines it describes.</p>
       $steps
     </section>
-    <section id="prediction">
+    <section id="prediction" tabindex="-1">
       <h2>Check yourself</h2>
       <div class="quiz">
         <p class="eyebrow">Predict, then reveal</p>
@@ -392,7 +392,7 @@
       </div>
     </section>
     $implications
-    <section id="changes">
+    <section id="changes" tabindex="-1">
       <h2>Every change</h2>
       <p class="lead">Every entry in the captured diff, starting with the files the walkthrough visits.</p>
       <div class="table-scroll">$table</div>
@@ -403,7 +403,7 @@
 </div>
 <footer><div class="wrap">
   <p>Compared revisions <code>$revision</code></p>
-  <p>Capture <code>$capture_id</code> · $omitted untracked files excluded</p>
+  <p>Capture <code>$capture_id</code> · Untracked files excluded: $omitted</p>
   <p>The agent wrote the explanation. Factory checked the source links against the captured diff.</p>
   <p><a href="#top">Back to top</a></p>
 </div></footer>

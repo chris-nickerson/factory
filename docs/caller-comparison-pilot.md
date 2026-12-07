@@ -1,10 +1,10 @@
 # Try the simpler path against its caller
 
-Use this pilot to decide whether a short change to the task brief saves owner time. It uses the usual implementation, simplification and independent review procedures. Use the candidate brief only in the candidate arm.
+This protocol tests a proposed change to Factory's own guidance before the change ships in the skill. Use this pilot to decide whether a short change to the task brief saves owner time. It uses the usual implementation, simplification and independent review procedures. Use the candidate brief only in the candidate arm.
 
 ## Candidate task brief
 
-In the candidate arm, add the following paragraph to the author's task brief. Also pass it to `factory simplify` in `--task`, along with any relevant observations. Leave the [canonical simplifier prompt](reconsider-from-first-principles.v1.txt) unchanged.
+In the candidate arm, add the following paragraph to the author's task brief. Also pass it to `factory simplify` in `--task`, along with any relevant observations. Leave the [canonical simplifier prompt](../skills/software-factory/references/reconsider-from-first-principles.v1.txt) unchanged.
 
 > Before adding a second implementation path or deleting an apparently duplicate guard, identify the caller, saved input or external constraint that could distinguish the two paths. Try the simpler implementation against that case. Reuse an existing check or make a disposable probe. For a guard, exercise both an accepted input and the violation it rejects. Use the observed result to choose the implementation and carry it into the handoff. If the paths behave alike for the supported cases, prefer the simpler one. If the evidence is missing, preserve the known contract and state what you could not verify. For routine edits with no such choice, proceed as usual.
 
