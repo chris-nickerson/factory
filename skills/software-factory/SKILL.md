@@ -45,6 +45,7 @@ When using a separate model session, run `factory roles` to see the available ha
 | --- | --- | --- |
 | Understand | Diagnose a live symptom, analyze a captured profile, or fix a measured slowdown | Follow [diagnostics and performance](references/diagnostics.md). Preserve a diagnosis-only endpoint. |
 | Understand | Explain a diff, branch, or PR in HTML | Follow the [diff walkthrough procedure](references/walkthroughs.md). |
+| Decide | Explore different designs for an open engineering decision | [Generate and compare designs](references/engineering.md#generate-and-compare-designs). Stop at a recommendation when the caller asks only for exploration. |
 | Decide | Diagnose or decide independently with a second model | Use `factory consensus`. [Consensus procedure](references/consensus.md) |
 | Decide | Decide between approaches by building a prototype, or match an existing UI | Use [decision prototypes and visual parity](references/experiments.md). |
 | Decide | Plan, coordinate or resume work with dependencies across runs | Use [multi-stage plans](references/plans.md) and `factory plan FILE` to identify the next eligible items. Stop after presenting the plan for a planning-only request. |
