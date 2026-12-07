@@ -82,7 +82,7 @@ A title or heading is the first thing the reader sees, so it gets the same care 
 
 Open with the answer, the result you verified or the action the reader needs to take. Put a requested command or path where the reader can use it immediately. On a return to unfinished work, give enough state to resume in one or two sentences. Name what is done and what is running or blocked. Keep the relevant PR, file or error beside the claim it supports.
 
-When only the reader can unblock the work, give the smallest action that will do it and say what you will do after. Keep carrying out authorized steps you can do yourself. If the work is complete, end with the result or its evidence. Give an estimate when it helps the reader decide whether to wait or return later, and base the range on a measurement or a known dependency.
+When only the reader can unblock the work, put the action in the first sentence. Give the smallest action that will do it and say what you will do after. Keep carrying out authorized steps you can do yourself. If the work is complete, end with the result or its evidence. Give an estimate when it helps the reader decide whether to wait or return later, and base the range on a measurement or a known dependency.
 
 When the reader has several actions to take, give them a short numbered sequence in the order they can do it. Group long findings by what the reader would do with them, and keep every material finding. Give a requested explanation enough room to follow the mechanism.
 
