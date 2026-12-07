@@ -56,4 +56,6 @@ Use the cheapest boundary that can expose the fault. When the risk lies in wirin
 
 Control time, randomness and shared state. Wait for observable events with bounded waits, and give randomized failures replayable inputs. Investigate a flaky failure before accepting a retry. Keep setup small enough that a failure points to the broken promise, and profile slow feedback before dropping coverage.
 
+When a check fails, fix the code it caught. Change the check only when the requirement it encodes was wrong or has changed, and say which. A green run can also come from loosening an assertion, skipping or retrying the test, special-casing the test's input in product code or suppressing a diagnostic. Each of these removes the guarantee the way a deleted test does, and needs the same justification.
+
 Cut cases the PR adds that do not earn a place, including copies of existing checks and assertions that only mirror the implementation. When you replace or remove a pre-existing test, name the guarantee that survives elsewhere or the requirement that changed. Protect published formats, significant side effects and failure paths, including cases where exact bytes matter. Judge the suite by the regressions it catches and the cost of keeping it trustworthy. Test counts and coverage percentages alone cannot answer either question.
