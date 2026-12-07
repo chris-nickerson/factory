@@ -68,6 +68,7 @@ For a check-only request, run the local checks, and add the review step if the r
 [Engineering judgment](references/engineering.md) applies whichever route carries the work.
 
 - When a change gives a component that other features share a rule for one feature, [decide where each part lives](references/engineering.md#keep-a-features-rules-out-of-shared-components) before implementing it.
+- When implementing or reviewing code that tracks one process in several flags or optional fields, [make the state machine explicit](references/engineering.md#make-implicit-state-machines-explicit) before adding another flag.
 - When implementing or reviewing a change, [choose which tests to keep](references/engineering.md#choose-which-tests-to-keep). Before you expand the suite, name the regression that existing coverage would miss.
 - When reviewing a change, trace the work it adds to a representative operation, and count calls, bytes or allocations where the diff makes the cost clear. When a plausible regression or a performance requirement depends on workload, use the [performance procedure](references/diagnostics.md) to compare the affected path under the same conditions.
 - For changes to stored data, concurrent writers, replicas, event processing or data-system performance, select a [failure history and consumer observation](references/data-systems.md) when designing or reviewing the contract.
