@@ -110,15 +110,25 @@ def _tables(path, keys=("roles", "models")):
                 harness not in ADAPTERS
                 or not isinstance(families, dict)
                 or set(families) - set(TIERS)
-                or not all(isinstance(name, str) and name for name in families.values())
+                or not all(_family_list(names) for names in families.values())
             ):
                 raise RoleError(
                     f"[models.{harness}] must map {' or '.join(TIERS)} to a model "
-                    "name for a supported harness"
+                    "name, or a list of them, for a supported harness"
                 )
     except (RoleError, AttributeError, TypeError) as error:
         raise RoleError(f"{path}: {error}") from error
     return tables
+
+
+def _family_list(names):
+    """Return a tier's families as a nonempty list of names, or an empty list."""
+    names = [names] if isinstance(names, str) else names
+    if isinstance(names, list) and names and all(
+        isinstance(name, str) and name for name in names
+    ):
+        return names
+    return []
 
 
 def _approvals():
@@ -246,7 +256,9 @@ class Policy:
     """
 
     def __init__(self, repo=None):
-        self.shipped = _tables(DEFAULTS, ("roles", "models", "default-harness-order"))
+        self.shipped = _tables(
+            DEFAULTS, ("roles", "models", "default-harness-order", "vendors")
+        )
         project, self.project_approval = project_policy(repo)
         approved = (self.project_approval or {}).get("state") == "approved"
         self.layers = [
@@ -272,15 +284,25 @@ class Policy:
     def default_model(self, role):
         return parse_spec(self.shipped["roles"][role])[1]
 
-    def family(self, harness, tier):
+    def families(self, harness, tier):
         for tables in (*(layer for _, layer in reversed(self.layers)), self.shipped):
-            name = tables.get("models", {}).get(harness, {}).get(tier)
-            if name:
-                return name
+            names = _family_list(tables.get("models", {}).get(harness, {}).get(tier))
+            if names:
+                return names
         raise RoleError(
             f"No {tier} model is configured for {harness}. Add it under "
             f"[models.{harness}] in {user_config_path()}."
         )
+
+    def vendor(self, harness, model):
+        """Name the vendor behind a model, or None when Factory cannot tell."""
+        fixed = ADAPTERS[harness].vendor
+        if fixed or not model:
+            return fixed
+        for vendor, prefixes in self.shipped.get("vendors", {}).get(harness, {}).items():
+            if model.startswith(tuple(prefixes)):
+                return vendor
+        return None
 
     def candidates(self, role):
         order = self.shipped["default-harness-order"][role]
@@ -351,35 +373,57 @@ def resolve(role, policy, *, explicit=None, avoid_vendor=None):
     }
 
 
-def bind_model(binding, policy):
-    """Turn the binding's selector into the model argument the harness takes."""
+def bind_model(binding, policy, avoid_vendor=None):
+    """Turn the binding's selector into the model argument the harness takes.
+
+    A tier can list several families. The first one that resolves to a model
+    from a known vendor other than `avoid_vendor` wins, otherwise the first
+    one that resolves at all.
+    """
     selector, harness = binding["selector"], binding["harness"]
+
+    def bound(model, family):
+        return {
+            **binding,
+            "model": model,
+            "family": family,
+            "vendor": policy.vendor(harness, model),
+        }
+
     if selector == HARNESS_DEFAULT:
-        return {**binding, "model": None, "family": None}
-    family = policy.family(harness, selector) if selector in TIERS else selector
-    try:
-        model = ADAPTERS[harness].resolve_model(family, policy.probe)
-    except HarnessError as error:
-        no_catalog = isinstance(error, CatalogUnavailable)
-        if no_catalog and selector not in TIERS:
-            # The caller wrote this name, so the harness can accept or refuse it.
-            return {**binding, "model": selector, "family": None}
-        if selector in TIERS and binding["model_source"] == "default":
-            return {
-                **binding,
-                "model": None,
-                "family": None,
-                "reductions": [
-                    *binding["reductions"],
-                    f"{ADAPTERS[harness].title} offered no {selector} model, so "
-                    "this role uses the harness default model.",
-                ],
-            }
-        raise RoleError(
-            f"{error} Set the {binding['role']} role to {harness}:{HARNESS_DEFAULT} "
-            "to use the harness default, or name a complete model."
-        ) from error
-    return {**binding, "model": model, "family": family}
+        return bound(None, None)
+    families = policy.families(harness, selector) if selector in TIERS else [selector]
+    resolved, error = [], None
+    for family in families:
+        try:
+            resolved.append(bound(ADAPTERS[harness].resolve_model(family, policy.probe), family))
+        except HarnessError as failure:
+            error = error or failure
+    if resolved:
+        return next(
+            (
+                choice
+                for choice in resolved
+                if avoid_vendor and choice["vendor"] not in (None, avoid_vendor)
+            ),
+            resolved[0],
+        )
+    if isinstance(error, CatalogUnavailable) and selector not in TIERS:
+        # The caller wrote this name, so the harness can accept or refuse it.
+        return bound(selector, None)
+    if selector in TIERS and binding["model_source"] == "default":
+        return {
+            **bound(None, None),
+            "reductions": [
+                *binding["reductions"],
+                f"{ADAPTERS[harness].title} offered no {selector} model, so "
+                "this role uses the harness default model.",
+            ],
+        }
+    raise RoleError(
+        f"{error} Set the {binding['role']} role to {harness}:{HARNESS_DEFAULT} "
+        "to use the harness default, or name a complete model."
+    ) from error
 
 
 def describe(binding):
@@ -394,29 +438,47 @@ def describe(binding):
 def reviewer(policy, *, explicit=None, writer=None):
     """Bind the reviewer, preferring a vendor other than the last writer's."""
     writer = writer or {}
+    avoid = writer.get("vendor")
     binding = bind_model(
-        resolve(
-            "reviewer", policy, explicit=explicit, avoid_vendor=writer.get("vendor")
-        ),
+        resolve("reviewer", policy, explicit=explicit, avoid_vendor=avoid),
         policy,
+        avoid_vendor=avoid,
     )
-    if binding["vendor"] == writer.get("vendor"):
+    binding["reductions"] = list(binding["reductions"])
+    if writer and not avoid:
+        binding["reductions"].append(
+            "Factory cannot tell which vendor makes the model of "
+            f"{writer['description']}, so the reviewer's independence is unverified."
+        )
+    elif not binding["vendor"]:
+        binding["reductions"].append(
+            "Factory cannot tell which vendor makes the reviewer's model, so its "
+            "independence is unverified."
+        )
+    elif binding["vendor"] == avoid:
         binding["reductions"].append(
             f"The reviewer shares a vendor with {writer['description']}, "
             "so the review is less independent."
         )
     elif not writer:
         vendors = {ADAPTERS[name].vendor for name in policy.candidates("reviewer")}
-        if len(vendors) == 1:
+        if len(vendors) == 1 and None not in vendors:
             binding["reductions"].append(
                 "Only one vendor's harness is available and Factory cannot tell "
                 "who wrote the change, so the reviewer's independence is unverified."
             )
-    return binding
+    return _noting(binding, "read_reduction")
+
+
+def _noting(binding, kind):
+    """Add the harness's own reduction for this kind of turn, if it has one."""
+    note = getattr(ADAPTERS[binding["harness"]], kind)
+    return {**binding, "reductions": [*binding["reductions"], *([note] if note else [])]}
 
 
 def simplifier(policy, *, explicit=None):
-    return bind_model(resolve("simplifier", policy, explicit=explicit), policy)
+    binding = bind_model(resolve("simplifier", policy, explicit=explicit), policy)
+    return _noting(binding, "edit_reduction")
 
 
 def consensus_pair(policy, *, a=None, b=None, harness_models=None):
@@ -425,29 +487,42 @@ def consensus_pair(policy, *, a=None, b=None, harness_models=None):
     `harness_models` maps a harness to the model its participant must use,
     which is what the flags that predate role specs mean.
     """
+    harness_models = {h: m for h, m in (harness_models or {}).items() if m}
+
+    def bind(role, explicit, avoid):
+        binding = resolve(role, policy, explicit=explicit, avoid_vendor=avoid)
+        model = harness_models.get(binding["harness"])
+        if model:
+            binding = {**binding, "selector": model, "model_source": "flag"}
+        return bind_model(binding, policy, avoid_vendor=avoid)
+
     pinned = resolve("consensus-b", policy, explicit=b)
-    first = resolve(
-        "consensus-a",
-        policy,
-        explicit=a,
-        avoid_vendor=pinned["vendor"] if pinned["source"] != "default" else None,
-    )
-    second = resolve("consensus-b", policy, explicit=b, avoid_vendor=first["vendor"])
-    pair = {"a": first, "b": second}
-    for harness, model in (harness_models or {}).items():
-        if not model:
-            continue
-        slots = [slot for slot in pair if pair[slot]["harness"] == harness]
-        if not slots:
+    avoid = None
+    if {pinned["source"], pinned["model_source"]} != {"default"}:
+        try:
+            avoid = bind("consensus-b", b, None)["vendor"]
+        except RoleError:
+            # B's model may suit only a harness A's vendor leads it to.
+            pass
+    first = bind("consensus-a", a, avoid)
+    second = bind("consensus-b", b, first["vendor"])
+    for harness in harness_models:
+        if harness not in (first["harness"], second["harness"]):
             raise RoleError(
                 f"A model was given for {harness}, and no consensus participant uses it."
             )
-        for slot in slots:
-            pair[slot] = {**pair[slot], "selector": model, "model_source": "flag"}
-    pair = {slot: bind_model(binding, policy) for slot, binding in pair.items()}
+    pair = {
+        "a": _noting(first, "read_reduction"),
+        "b": _noting(second, "read_reduction"),
+    }
     first, second = pair["a"], pair["b"]
     if first["harness"] != second["harness"] or first["model"] != second["model"]:
-        if first["vendor"] == second["vendor"]:
+        if not (first["vendor"] and second["vendor"]):
+            second["reductions"].append(
+                "Factory cannot tell which vendor makes a participant's model, so "
+                "vendor diversity is unverified."
+            )
+        elif first["vendor"] == second["vendor"]:
             second["reductions"].append(
                 "Both consensus participants come from one vendor."
             )

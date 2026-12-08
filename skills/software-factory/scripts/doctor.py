@@ -10,6 +10,8 @@ from harness import ADAPTERS
 import roles
 from workspace import repo_root
 
+PAIRED = ("codex", "claude")
+
 
 def diagnose(args):
     checks = {
@@ -27,7 +29,9 @@ def diagnose(args):
     except (ValueError, OSError, RuntimeError) as error:
         resolved = {"roles_error": str(error)}
     if args.profile == "paired":
-        for name, details in (resolved.get("harnesses") or roles.installed()).items():
+        harnesses = resolved.get("harnesses") or roles.installed()
+        for name in PAIRED:
+            details = harnesses[name]
             checks[name] = {
                 key: details[key]
                 for key in ("available", "path", "version", "authenticated")
@@ -77,7 +81,8 @@ def register(sub):
         "--profile",
         choices=("local", "paired"),
         default="local",
-        help="local checks only, or also both harnesses, which paired roles use for independent sessions",
+        help="local checks only, or also the Codex and Claude Code CLIs that the default cross-vendor pairing uses; "
+        "`factory roles` shows every harness, including Devin",
     )
     parser.add_argument(
         "--repo", default=".", help="project whose role settings apply"

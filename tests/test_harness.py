@@ -53,6 +53,25 @@ if pathlib.Path(sys.argv[0]).name=='claude':
     if case=='model': response['modelUsage']={'claude-sonnet-fixture':{}}
     if case=='helper': response['modelUsage']={'claude-opus-fixture':{}, 'claude-haiku-fixture':{}}
     print(json.dumps(response))
+elif pathlib.Path(sys.argv[0]).name=='devin':
+    config=json.loads(pathlib.Path(option('--config')).read_text())
+    hooks={event: rows[0]['hooks'][0]['command'] for event, rows in config['hooks'].items()}
+    start=subprocess.run(hooks['SessionStart'], shell=True, capture_output=True, text=True)
+    item.update(config=config, start=json.loads(start.stdout)['hookSpecificOutput']['additionalContext'],
+                admits={tool: subprocess.run(hooks['PreToolUse'], shell=True, text=True,
+                        input=json.dumps({'tool_name': tool})).returncode
+                        for tool in ('read', 'exec', 'edit', 'browser_preview', 'run_subagent')})
+    (root/'observed.json').write_text(json.dumps(item))
+    sid=option('--resume') if '--resume' in args else 'quiet-otter'
+    model=option('--model') if '--model' in args else 'swe-fixture'
+    asked='an earlier prompt' if case=='stale' else text
+    earlier=[{'source':'user','message':'an earlier prompt'}] if case=='history' else []
+    steps=[{'source':'system','message':'rules'},*earlier,{'source':'user','message':asked},
+           {'source':'agent','model_name':model,'message':''},
+           {'source':'agent','model_name':{'mixed':'claude-fixture','family':'gpt-9-sol'}.get(case, model),'message':text}]
+    pathlib.Path(option('--export')).write_text(json.dumps(
+        {'session_id':'../x' if case=='badslug' else sid,'steps':steps}))
+    print(text)
 else:
     sid=option('resume') if 'resume' in args else str(uuid.uuid4())
     print(json.dumps({'type':'thread.started','thread_id':sid}))
@@ -71,7 +90,7 @@ class HarnessTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.repo = self.root / "repo"
         self.repo.mkdir()
-        for cli in ("codex", "claude"):
+        for cli in ("codex", "claude", "devin"):
             executable = self.root / cli
             executable.write_text(FAKE)
             executable.chmod(0o700)
@@ -230,6 +249,39 @@ class HarnessTests(unittest.TestCase):
             instructions = next(arg for arg in argv if "developer_instructions" in arg)
             self.assertIn(str(self.output.resolve() / "context.txt"), instructions)
             self.assertEqual((self.output / "context.txt").read_text(), long_context)
+
+    def test_devin_starts_outside_the_checkout_and_admits_only_its_turns_tools(self):
+        first = self.turn("devin", context="Frozen base", model="gpt-9-sol-medium")
+        observed = self.observed()
+        self.assertFalse(Path(observed["cwd"]).resolve().is_relative_to(self.repo.resolve()))
+        self.assertEqual(observed["prompt"], "hello")
+        self.assertIn("Frozen base", observed["start"])
+        self.assertEqual(
+            observed["admits"],
+            {"read": 0, "exec": 0, "edit": 2, "browser_preview": 2, "run_subagent": 2},
+        )
+        self.assertIn("Write(/**)", observed["config"]["permissions"]["deny"])
+        self.assertIn("--sandbox", observed["argv"])
+        self.assertEqual((first["session_id"], first["model_identity"]), ("quiet-otter", "matched"))
+        edited = self.turn("devin", edit=True, local_shell=True, session_id=first["session_id"])
+        observed = self.observed()
+        repo = self.repo.resolve()
+        self.assertEqual(edited["session_id"], "quiet-otter")
+        self.assertEqual((observed["admits"]["edit"], observed["admits"]["run_subagent"]), (0, 2))
+        self.assertEqual(Path(observed["tmpdir"]), self.output.resolve() / "tmp")
+        rules = observed["config"]["permissions"]
+        self.assertIn(f"Write({repo}/**)", rules["allow"])
+        for denied in (f"Write({repo}/.git)", f"Write({repo}/**/.git)", "Exec(git commit)", "Exec(git push)"):
+            self.assertIn(denied, rules["deny"])
+        for case in ("stale", "history", "badslug", "mixed", "family"):
+            with (
+                self.subTest(case=case),
+                patch.dict(os.environ, {"HARNESS_CASE": case}),
+                self.assertRaises(HarnessError),
+            ):
+                self.turn("devin", model="gpt-9-sol-medium")
+        with self.assertRaisesRegex(HarnessError, "session ID"):
+            self.turn("devin", session_id="--config")
 
     def test_turn_needs_a_harness_that_declares_it(self):
         for kwargs, missing in (

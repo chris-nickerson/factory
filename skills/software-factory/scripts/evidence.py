@@ -359,9 +359,9 @@ def review_writer(repo, policy):
     """Describe who last changed the subject, so the reviewer can differ."""
     simplified = last_writer(repo)
     if simplified:
-        harness, run = simplified
+        harness, run, *vendor = simplified
         return {
-            "vendor": ADAPTERS[harness].vendor,
+            "vendor": vendor[0] if vendor else ADAPTERS[harness].vendor,
             "description": f"the simplifier that last changed this branch ({harness})",
             "evidence": f"simplification run {run}",
         }

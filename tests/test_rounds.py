@@ -166,11 +166,11 @@ class RoundsTests(unittest.TestCase):
             ],
         )
         self.assertIn("return a + b", self.git("show", "HEAD:calc.py"))
-        self.assertEqual(rounds.last_writer(self.repo), ("codex", result["id"]))
+        self.assertEqual(rounds.last_writer(self.repo), ("codex", result["id"], "openai"))
         code, unchanged = self.invoke(*self.start, "--rounds", "1")
         self.assertEqual(code, 0, unchanged)
         self.assertEqual(unchanged["rounds"][0]["input"], unchanged["rounds"][0]["output"])
-        self.assertEqual(rounds.last_writer(self.repo), ("codex", result["id"]))
+        self.assertEqual(rounds.last_writer(self.repo), ("codex", result["id"], "openai"))
 
     def test_run_saved_by_the_previous_release_reports_and_resumes(self):
         with patch.object(
@@ -190,7 +190,7 @@ class RoundsTests(unittest.TestCase):
         self.assertEqual(complete["profile"], "codex-opus-simplify/2")
         records = [json.loads(row) for row in self.turns.read_text().splitlines()]
         self.assertEqual([r["mode"] for r in records], ["auto", "dontAsk"])
-        self.assertEqual(rounds.last_writer(self.repo), ("claude", result["run"]))
+        self.assertEqual(rounds.last_writer(self.repo), ("claude", result["run"], "anthropic"))
 
     def test_resume_refuses_an_old_receipt_whose_reported_model_differs(self):
         code, result = self.invoke(*self.start, "--rounds", "1")

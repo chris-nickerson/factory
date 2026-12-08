@@ -28,6 +28,21 @@ RETIRED_NAMED_LIKE_ITS_FAMILY = {
 CURRENT_LUNA = {"slug": "gpt-9-luna", "visibility": "list", "priority": 7}
 UNHYPHENATED = {"slug": "o9", "visibility": "list", "priority": 9}
 UNHYPHENATED_SIBLING = {"slug": "o9-pro", "visibility": "list", "priority": 8}
+DEVIN_CATALOG = {
+    "families": [
+        {"slug": "gpt-9-sol", "family_uid": "gpt-9-sol", "aliases": [],
+         "variants": [{"model_uid": "gpt-9-sol-medium"}, {"model_uid": "gpt-9-sol-high"}]},
+        {"slug": "claude-opus-9.5", "family_uid": "claude-opus-9-5", "aliases": [],
+         "variants": [{"model_uid": "claude-opus-9-5-medium"}]},
+        {"slug": "adaptive", "family_uid": "Adaptive", "aliases": [],
+         "variants": [{"model_uid": "adaptive"}]},
+    ]
+}
+DEVIN_POLICY = """
+[models.devin]
+standard = ["gpt-9-sol", "claude-opus-9.5"]
+frontier = ["gpt-9-sol", "claude-opus-9.5"]
+"""
 CATALOG = [
     OTHER_FAMILY_FIRST,
     CURRENT_ASTRA,
@@ -60,6 +75,8 @@ def use_machine(test, *names, host=None, catalog=CATALOG):
     def probe(argv):
         if argv[:3] == ["codex", "debug", "models"] and catalog is not None:
             return 0, json.dumps({"models": catalog})
+        if argv[:3] == ["devin", "models", "list"]:
+            return 0, json.dumps(DEVIN_CATALOG)
         return 2, ""
 
     for target, value in (

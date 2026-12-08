@@ -24,7 +24,7 @@ from checkpoints import (
     qualify_legacy_checkouts,
     rev,
 )
-from harness import model_identity, run_turn
+from harness import ADAPTERS, model_identity, run_turn
 import roles
 from supervision import captured_check, turn_stopped
 from workspace import (
@@ -82,7 +82,10 @@ def last_writer(repo):
             return tuple(earlier) if earlier else None
     except (OSError, ValueError, KeyError, IndexError, RuntimeError, subprocess.SubprocessError):
         return None
-    return saved_simplifier(run)["harness"], run["id"]
+    binding = saved_simplifier(run)
+    return binding["harness"], run["id"], binding.get(
+        "vendor", ADAPTERS[binding["harness"]].vendor
+    )
 
 
 def saved_simplifier(run):
@@ -104,6 +107,8 @@ def create_run(args, repo):
         roles.Policy(repo), explicit=roles.at_tier(args.simplifier, args.tier)
     )
     print(roles.describe(binding), file=sys.stderr, flush=True)
+    for reduction in binding["reductions"]:
+        print(f"Reduced assurance: {reduction}", file=sys.stderr, flush=True)
     run = {
         "profile": PROFILE,
         "simplifier": binding,
