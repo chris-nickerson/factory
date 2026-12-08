@@ -33,7 +33,7 @@ Start with the smallest situation in which the reader needs the idea, such as on
 | Checkpoint | The checked Git commit for a simplification round. A round that makes no edits can reuse the existing commit. |
 | Receipt | A saved record of an operation, such as a model turn, check, review or publication. |
 | Role | A job Factory gives to a separate model session: `reviewer`, `simplifier`, `consensus-a` or `consensus-b`. |
-| Harness | The agent CLI that runs a model session, such as Codex or Claude Code. The host is the harness whose session called Factory. |
+| Harness | The agent CLI that runs a model session, such as Codex, Claude Code or Devin. The host is the harness whose session called Factory. |
 | Reduced assurance | A statement that a result is worth less than the default, such as a review by the same vendor as the author. |
 
 Keep working files, the Git index and a committed tree apart in your writing. A change can be in one and missing from another.

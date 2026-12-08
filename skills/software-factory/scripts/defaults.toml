@@ -10,12 +10,15 @@ consensus-a = ":standard"
 consensus-b = ":standard"
 
 [default-harness-order]
-reviewer = ["codex", "claude"]
-simplifier = ["claude", "codex"]
-consensus-a = ["codex", "claude"]
-consensus-b = ["claude", "codex"]
+reviewer = ["codex", "claude", "devin"]
+simplifier = ["claude", "codex", "devin"]
+consensus-a = ["codex", "claude", "devin"]
+consensus-b = ["claude", "codex", "devin"]
 
 # The model family each harness uses for a tier. Tiers can share a family.
+# A list names families in order of preference. A harness that runs several
+# vendors' models takes the first family from a vendor the role should avoid
+# only when no other family resolves.
 [models.claude]
 standard = "opus"
 frontier = "opus"
@@ -23,3 +26,16 @@ frontier = "opus"
 [models.codex]
 standard = "sol"
 frontier = "astra"
+
+[models.devin]
+standard = ["gpt-6-sol", "claude-opus-5-5"]
+frontier = ["gpt-6-2-astra", "claude-opus-5-5"]
+
+# Which vendor makes a model a multi-vendor harness runs, by the start of its
+# model name. A model that matches none, such as a router, has no known vendor.
+[vendors.devin]
+anthropic = ["claude-"]
+openai = ["gpt-"]
+google = ["gemini-"]
+cognition = ["swe-"]
+xai = ["grok-"]

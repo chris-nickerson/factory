@@ -43,7 +43,7 @@ The agent decides how much process a change deserves. For a timing adjustment, t
 
 Factory has two parts that ship together.
 
-- **The skill** holds the judgment: which route a request needs, what evidence would show the change works, which design choices to raise with you and where to stop. It's plain Markdown that an agent host such as Codex or Claude Code loads when a task calls for it. [The skill](skills/software-factory/SKILL.md)
+- **The skill** holds the judgment: which route a request needs, what evidence would show the change works, which design choices to raise with you and where to stop. It's plain Markdown that an agent host such as Codex, Claude Code or Devin loads when a task calls for it. [The skill](skills/software-factory/SKILL.md)
 - **The CLI** holds the mechanism: it freezes checks, runs them under supervision, fingerprints the workspace, coordinates separate model sessions and saves a receipt for each step. It uses only Python's standard library and keeps its records on your machine. [How Factory works](docs/architecture.md)
 
 Factory grows the same way it asks agents to work. When a habit proves itself on real tasks, it becomes guidance. A proposed change to that guidance is tried on the case that motivated it, a second case and an unrelated control before it ships. [Contributing](CONTRIBUTING.md)
@@ -74,13 +74,13 @@ Open one of your repositories in a new coding-agent session, then ask for the ou
 
 ### Which model does which job
 
-Factory runs each review, finding verification, simplification and discussion turn through an agent CLI you have installed. Factory supports Codex and Claude Code, and you can start it from either one. A review is worth more when the reviewer isn’t the model that wrote the change, so with both installed Factory has Claude simplify and Codex review, and pairs the two for a design or diagnosis. With one installed, everything still runs and Factory tells you which assurance is reduced, such as a review from the same vendor as the author.
+Factory runs each review, finding verification, simplification and discussion turn through an agent CLI you have installed. Factory supports Codex, Claude Code and Devin, and you can start it from any of them. A review is worth more when the reviewer isn’t the model that wrote the change, so with Codex and Claude Code installed Factory has Claude simplify and Codex review, and pairs the two for a design or diagnosis. Devin runs several vendors' models, so Devin alone can fill every role, with a GPT model and a Claude model for the two sides of a discussion. Name the model you want, such as `--reviewer devin:gpt-6-2-astra`. With one single-vendor CLI installed, everything still runs and Factory tells you which assurance is reduced, such as a review from the same vendor as the author.
 
 ```sh
 factory roles
 ```
 
-The command shows which CLI and model fill each role on your machine and why. Each role also has a model tier. The reviewer uses the most capable family, and repeated simplification and discussion turns use a cheaper one. Override either per run or in a config file. [Roles, harnesses and models](skills/software-factory/references/roles.md) explains the choices. Without either CLI, use the [local workflow](skills/software-factory/references/local.md) to run checks.
+The command shows which CLI and model fill each role on your machine and why. Each role also has a model tier. The reviewer uses the most capable family, and repeated simplification and discussion turns use a cheaper one. Override either per run or in a config file. [Roles, harnesses and models](skills/software-factory/references/roles.md) explains the choices. Without any of these CLIs, use the [local workflow](skills/software-factory/references/local.md) to run checks.
 
 ## Update
 

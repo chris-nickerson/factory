@@ -1,6 +1,6 @@
 # Roles, harnesses and models
 
-Factory hands three jobs to a separate model session: reviewing a change, simplifying a branch, and reaching consensus. Each job is a role. A harness is the agent CLI that runs the session, such as Codex or Claude Code. Factory decides which harness and model fill each role, tells you why, and lets you override the choice.
+Factory hands three jobs to a separate model session: reviewing a change, simplifying a branch, and reaching consensus. Each job is a role. A harness is the agent CLI that runs the session: Codex, Claude Code or Devin. Codex and Claude Code each run one vendor's models. Devin runs models from several vendors, so one Devin install can fill a role with a GPT model and another with a Claude model. Factory decides which harness and model fill each role, tells you why, and lets you override the choice.
 
 | Role | Job | What the harness must provide |
 | --- | --- | --- |
@@ -30,8 +30,10 @@ A role spec names the harness and model for one role. Pass it to the command tha
 
 ```sh
 factory review RUN_ID --reviewer claude
+factory review RUN_ID --reviewer devin:gpt-6-2-astra
 factory simplify --simplifier claude:frontier --base trunk --task '...' --check '...'
 factory consensus design --a claude --b codex:frontier --task '...'
+factory consensus design --a devin:gpt-6-2-astra --b devin:claude-opus-5-5 --task '...'
 ```
 
 A spec has three forms:
@@ -74,6 +76,8 @@ factory review RUN_ID --tier standard
 
 The [built-in policy](../scripts/defaults.toml) maps each tier to a model family for each harness, and Factory's code names no model. Claude Code accepts a family name directly. Codex accepts only complete model names, so Factory asks `codex debug models` which listed model currently carries the family. If that catalog is unavailable, a default role uses Codex's own default model and reports the reduction. A tier you asked for by name fails with the choice to make: set the role to `codex:default`, or name a model yourself, which Factory passes to Codex as written.
 
+Devin's tiers each list a GPT family and then a Claude family. Factory takes the first family whose vendor the role doesn't need to avoid, so a Devin-only machine still gets a reviewer from a vendor other than the writer's and consensus participants from two vendors. Factory asks `devin models list` for the model a name selects and passes Devin the complete model UID, such as `gpt-6-2-astra-medium` for the `gpt-6-2-astra` family. Devin's short aliases follow Devin's own catalog: `opus` currently selects `claude-opus-5`, not the newest Opus, so name the family when the version matters. A name the catalog doesn't list fails before any turn starts.
+
 ## Set your own defaults
 
 Put role specs in `~/.config/software-factory/config.toml`, or under `XDG_CONFIG_HOME` when it is set. Use `[models.HARNESS]` to change the family behind a tier.
@@ -85,7 +89,12 @@ simplifier = "claude:frontier"
 
 [models.claude]
 standard = "sonnet"
+
+[models.devin]
+standard = ["claude-sonnet-5-5", "gpt-6-sol"]
 ```
+
+A tier can name one family or a list in order of preference.
 
 A project can declare the same tables in its `software-factory.toml`. The project file may be part of the change under review, so Factory ignores its role settings until you approve them. Read the settings, then run `factory roles --repo . --approve`. A later edit to those tables needs another approval.
 
@@ -98,9 +107,9 @@ Factory resolves each role in this order and reports which source decided:
 
 ## How Factory chooses a default
 
-Factory considers the harnesses that are installed, signed in and able to do the role's job. The simplifier is Claude Code when it is available, otherwise Codex. Consensus uses Codex for A and Claude Code for B when both are available, so the participants come from different vendors.
+Factory considers the harnesses that are installed, signed in and able to do the role's job. The simplifier is Claude Code when it is available, then Codex, then Devin. Consensus uses Codex for A and Claude Code for B when both are available, so the participants come from different vendors. Devin comes last for every role, and fills each role on a machine where it is the only harness.
 
-The reviewer comes from a different vendor than the writer, the session that last changed the code. After a completed simplification run that changed the branch, the writer is the simplifier. Otherwise Factory treats the hosting session as the probable writer. With no writer signal, Factory prefers Codex.
+The reviewer comes from a different vendor than the writer, the session that last changed the code. After a completed simplification run that changed the branch, the writer is the vendor of the simplifier's model. Otherwise Factory treats the hosting session as the probable writer. A Devin host can run any vendor's model and doesn't say which one, so its vendor is unknown. With no writer signal, Factory prefers Codex.
 
 Factory finds the host from the nearest agent process above it, then from environment variables the host sets. A session started inside another agent's terminal inherits the outer agent's variables, which is why the process decides first. Set `FACTORY_HOST` to a harness name or `none` when the detection is wrong.
 
@@ -111,26 +120,30 @@ With only one harness, Factory still fills every role and states how the result 
 | Statement | What it means |
 | --- | --- |
 | The reviewer shares a vendor with the writer | The review comes from a fresh session of a related model. It is less independent than a review from another vendor. |
-| The reviewer's independence is unverified | Only one vendor's harness is available, and Factory could not tell who wrote the change. |
+| The reviewer's independence is unverified | Only one vendor's harness is available and Factory could not tell who wrote the change, or the writer is a Devin host whose model's vendor Factory cannot tell. |
+| The vendor of the reviewer's or a participant's model is unknown | The model is a router or pairing, such as Devin's `adaptive` or `fusion-*`, that no vendor in the policy matches. |
 | Same-model consensus | Both participants use one harness and model. Agreement shows consistency between two sessions. |
 | Same-harness consensus, model diversity unverified | Both participants use one harness that does not report its model. |
 | Both consensus participants come from one vendor | The participants use different models from the same vendor. |
 | The role uses the harness default model | The harness could not list its models, so Factory could not resolve the role's default tier. |
+| Devin's shell can reach the network | Devin's sandbox protects files and Git metadata but doesn't block network access, so neither a read-only turn nor the simplifier's commands are kept offline. |
 
 Each reduction appears in the `reductions` field of the role report, in a review's `review_reductions` and receipt, and in a consensus result. A reduced review still satisfies `--require-review`. Report each reduction to the user with the result. If the user requires an independent vendor, install and sign in to a second harness, then rerun the step.
 
 ## What each harness provides
 
-| | Codex | Claude Code |
-| --- | --- | --- |
-| Read-only turn | Read-only sandbox with a shell | File-reading tools, no shell |
-| Editing turn | Workspace-write sandbox. The shell cannot reach the network or write Git metadata. Temporary files go to a private directory for that turn. | File tools and a sandboxed shell. Factory denies writes to `.git`, `git commit` and `git push`. |
-| Session resume | Yes | Yes |
-| Reports its model | No | Yes |
+| | Codex | Claude Code | Devin |
+| --- | --- | --- | --- |
+| Read-only turn | Read-only sandbox with a shell | File-reading tools, no shell | Devin's file-reading tools, when the model has them, and a sandboxed shell that can read the checkout and run Git but write nowhere. The shell can reach the network. |
+| Editing turn | Workspace-write sandbox. The shell cannot reach the network or write Git metadata. Temporary files go to a private directory for that turn. | File tools and a sandboxed shell. Factory denies writes to `.git`, `git commit` and `git push`. | File tools and a sandboxed shell that can write only the checkout and a private temporary directory. Factory denies writes to `.git`, `git commit` and `git push`. The shell can reach the network. |
+| Session resume | Yes | Yes | Yes |
+| Reports its model | No | Yes | Yes, per step in its transcript |
 
 A reviewer without a shell cannot run Git, so Factory puts the complete diffs in its prompt. If the diffs are too large to deliver that way, the review is `BLOCKED` with the reason.
 
-Each turn's receipt records the model Factory requested as `model_requested`, the tier or family it came from as `model_selector`, and what the harness reported as `model_reported`. `model_identity` is `matched`, `indeterminate` when the report cannot settle it, `unrequested` when Factory passed no model, or `unreported` when the harness named none. A report is indeterminate when it lists several models or leaves out a revision the request pinned. A turn fails if the harness reports a different model than the one requested.
+Factory starts each Devin turn in an empty private directory rather than in the checkout, with a configuration of its own in place of yours. A branch under review can ship Devin project settings and hooks, and Devin would run those hooks if it started inside the checkout. Factory's configuration delivers the turn's instructions through a session-start hook, so the prompt stays the session's only user message. A second hook admits only the tools the turn needs: file reading and the sandboxed shell, plus file editing in an editing turn. It blocks Devin's browser, skills, subagents and MCP tools, which Devin's permission rules can't all name. Factory also turns off the settings Devin imports from other tools. Devin still loads your global Devin rules and lists your skills, which the model can't open. Devin's tools differ by model: its GPT models have no file-reading tool and read through the shell. Devin shows denied tools to the model, so a denied call doesn't fail a turn. The receipt counts the calls Devin rejected for want of approval as `rejected_tool_calls`.
+
+Each turn's receipt records the model Factory requested as `model_requested`, the tier or family it came from as `model_selector`, and what the harness reported as `model_reported`. For Devin, the report is the model of each reply step in this turn. `model_identity` is `matched`, `indeterminate` when the report cannot settle it, `unrequested` when Factory passed no model, or `unreported` when the harness named none. A report is indeterminate when it lists several models or leaves out a revision the request pinned. A turn fails if the harness reports a different model than the one requested.
 
 ## Saved runs
 

@@ -70,9 +70,11 @@ Review, simplification and consensus are roles. Each role names the capabilities
 
 To fill a role, Factory takes the flag for this run, then the approved project configuration, then the user's configuration, then a default for the machine. The default depends on which CLIs are installed and signed in and which one hosts the session. The reviewer default avoids the vendor that last changed the code. The result is a binding: the harness, the model, the source of the choice and any assurance it reduces. A run saves its bindings when it starts and reuses them on resume. [Role resolution](../skills/software-factory/scripts/roles.py) · [Roles, harnesses and models](../skills/software-factory/references/roles.md)
 
-Model names stay out of the code. A role asks for a tier, and a [policy file](../skills/software-factory/scripts/defaults.toml) maps each tier to a model family for each harness. The adapter turns a family into the argument its CLI accepts. After the turn, the harness compares the model it requested with the model the CLI reports. A mismatch fails the turn, and a CLI that reports no model is recorded as such.
+Model names stay out of the code. A role asks for a tier, and a [policy file](../skills/software-factory/scripts/defaults.toml) maps each tier to a model family, or a list of families, for each harness. The adapter turns a family into the argument its CLI accepts. After the turn, the harness compares the model it requested with the model the CLI reports. A mismatch fails the turn, and a CLI that reports no model is recorded as such.
 
-To support another harness, add one adapter class with its capabilities, its command for each turn and its result parser. Then add its tier families and its place in the default harness order to the policy file. [Role tests](../tests/test_roles.py)
+A binding's vendor comes from its model. Codex and Claude Code each run one vendor's models, so the adapter names the vendor. Devin runs several, so the policy file maps model name prefixes to vendors, and a model that matches none has no known vendor. Vendor avoidance picks the first family in a tier's list whose vendor differs from the writer's or the other participant's.
+
+To support another harness, add one adapter class with its capabilities, its command for each turn and its result parser. Then add its tier families and its place in the default harness order to the policy file. A harness that runs several vendors' models also needs its vendor prefixes. [Role tests](../tests/test_roles.py)
 
 ## Boundaries and tradeoffs
 

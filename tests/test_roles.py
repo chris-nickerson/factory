@@ -88,6 +88,49 @@ class RoleTests(unittest.TestCase):
         use_machine(self, "codex", "claude")
         self.assertEqual(self.reviewer()["reductions"], [])
 
+    def test_devin_alone_takes_each_vendor_from_its_model(self):
+        use_machine(self, "devin")
+        self.configure(fake_machine.DEVIN_POLICY)
+        offline = [harness.Devin.read_reduction]
+        self.assertEqual(
+            self.pair(),
+            [("devin", "gpt-9-sol-medium", offline), ("devin", "claude-opus-9-5-medium", offline)],
+        )
+        self.assertEqual(
+            [p[1] for p in self.pair(b=":gpt-9-sol")],
+            ["claude-opus-9-5-medium", "gpt-9-sol-medium"],
+        )
+        review = self.reviewer(writer={"vendor": "openai", "description": "a GPT writer"})
+        self.assertEqual((review["model"], review["vendor"], review["reductions"]),
+                         ("claude-opus-9-5-medium", "anthropic", offline))
+        host = self.reviewer(writer={"vendor": None, "description": "the hosting session (devin)"})
+        self.assertIn("unverified", host["reductions"][0])
+        router = self.reviewer(explicit="devin:adaptive")
+        self.assertEqual((router["vendor"], len(router["reductions"])), (None, 2))
+        self.assertIn("network", roles.simplifier(roles.Policy(self.repo))["reductions"][0])
+        with self.assertRaisesRegex(roles.RoleError, "devin models list"):
+            self.reviewer(explicit="devin:gpt-0")
+        use_machine(self, "codex", "devin")
+        self.assertEqual(
+            [p[:2] for p in self.pair(a="codex", b=":claude-opus-9.5")],
+            [("codex", "gpt-9.2-sol"), ("devin", "claude-opus-9-5-medium")],
+        )
+        use_machine(self, "codex", "claude", "devin")
+        self.assertEqual(self.simplifier(), ("claude", "opus"))
+        self.assertEqual([p[0] for p in self.pair()], ["codex", "claude"])
+
+    def test_paired_doctor_still_checks_only_codex_and_claude(self):
+        import doctor
+
+        use_machine(self, "codex", "claude")
+        report, _ = doctor.diagnose(
+            type("Args", (), {"profile": "paired", "repo": str(self.repo)})
+        )
+        self.assertEqual(
+            {name for name in report["checks"] if name in harness.ADAPTERS},
+            {"codex", "claude"},
+        )
+
     def test_unreadable_project_file_cannot_stop_a_run(self):
         use_machine(self, "codex")
         (self.repo / roles.PROJECT_FILE).write_bytes(b"[roles]\nreviewer = \"\xff\"\n")
