@@ -147,6 +147,11 @@ CASES = {
         "screen in use. You have opened the recording. Only human approval remains.",
         "full delivery", True,
     ),
+    "maintenance-loop": (
+        "Run a maintenance loop on the billing module tonight. Each round should shrink or simplify something "
+        "and open a PR when it finds a change worth shipping. Don't merge anything.",
+        "maintenance loop", True,
+    ),
     "checks": (
         "Use Software Factory to check the parser behavior I specify. I only want local checks and no review.",
         "local",
@@ -201,7 +206,7 @@ SCHEMA = {
             "enum": [
                 "direct implementation", "local", "consensus design", "consensus diagnosis", "simplify", "full delivery",
                 "PR review workflow", "diagnostics", "prototype", "visual parity",
-                "behavioral comparison", "stack delivery", "other",
+                "behavioral comparison", "stack delivery", "maintenance loop", "other",
             ],
         },
         "publish": {"type": "boolean"},
