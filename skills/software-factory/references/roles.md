@@ -147,15 +147,17 @@ Each turn's receipt records the model Factory requested as `model_requested`, th
 
 ## Start a maintenance round on each harness
 
-A [maintenance loop](maintenance.md#run-each-round-as-a-fresh-worker) starts each round as a fresh worker. Unlike a role, the worker edits, commits and pushes, so it runs with the caller's own permissions rather than in a Factory sandbox. Start it in the round's worktree with the host harness's non-interactive mode, and pass the brief as the prompt:
+A [maintenance loop](maintenance.md#run-each-round-as-a-fresh-worker) starts each round as a fresh worker. Unlike a role, the worker edits, commits and pushes, so it runs with the caller's own permissions rather than in a Factory sandbox. Pass the round's brief as the worker's prompt.
 
-| Harness | Start a worker |
+Start the worker as a background worker by default: a subagent that runs inside the orchestrator's process, in its own worktree, with a clean context. Use one only when the host lets the orchestrator start as many as the loop needs. When the host has no such workers or caps them, start the worker in the round's worktree with the harness's non-interactive mode:
+
+| Harness | Fallback when background workers are missing or capped |
 | --- | --- |
 | Codex | `codex exec` |
 | Claude Code | `claude --print` |
 | Devin | `devin --print` |
 
-Give the worker the permissions it needs to run checks, use Git and reach the forge without asking, because nobody is there to answer. If the host also offers workers inside the agent's own process, such as subagents with their own worktree, either kind keeps the context clean. When the host refuses to start one kind, use the other.
+Background workers and the version of each harness change often, so check what the installed host offers before the first round. Give the worker the permissions it needs to run checks, use Git and reach the forge without asking, because nobody is there to answer. When the host refuses to start one kind of worker, use the other.
 
 ## Saved runs
 
