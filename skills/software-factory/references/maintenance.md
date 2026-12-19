@@ -8,16 +8,30 @@ A maintenance loop runs repeated rounds of cleanup on one area of a repository, 
 - reduces the states, branches or concepts a maintainer must hold;
 - moves code to where its callers expect it, or gives it a name that says what it does.
 
-The caller names the area, how many rounds to run or how long to keep going, and whether the loop may merge. Without a round count, run five rounds and stop. Without permission to merge, stop each PR at ready for review. The target repository's own instructions decide everything Factory can't know: ticket keys, commit and title conventions, labels, required checks, the merge queue and who may approve. Read them before the first round and follow them in every round.
+The caller names the area, when to stop and whether the loop may merge. When to stop is a duration or a deadline, such as "for 8 hours" or "until 8am", or a number of rounds. Without either, run five rounds. Without permission to merge, stop each PR at ready for review. The target repository's own instructions decide everything Factory can't know: ticket keys, commit and title conventions, labels, required checks, the merge queue and who may approve. Read them before the first round and follow them in every round.
 
-## Run each round in a fresh session
+## Run each round as a fresh worker
 
-A long loop fills an agent's context with files it no longer needs, and a round that remembers the last round's reasoning tends to repeat it. Keep the loop in two roles:
+A long loop fills an agent's context with files it no longer needs, and a round that remembers the last round's reasoning tends to repeat it. So the loop has exactly two levels:
 
-- The **orchestrator** is the session the caller talks to. It holds the scope, the round count and the ledger path, starts each round, reads the round's result and decides whether to continue. It does not hunt or edit.
-- Each **round** runs in a new agent session, such as a subagent or a new host session, with a brief that names the repository, the scope, the ledger, the hand-over notes folder and the angle for this round. The round reads the ledger and the latest notes itself, so the brief stays short.
+- The **orchestrator** is the agent the caller asked for the loop. It keeps the ledger, the open PRs and the deadline, and it never hunts or edits code itself.
+- Each **round** is a new worker: a separate agent session with a clean context, started in its own worktree with a short brief. The brief names the repository, the scope, the ledger, the hand-over notes folder, the angle for this round and the time the loop stops. The worker reads the ledger and the latest notes itself.
 
-The ledger and the notes carry everything from one round to the next. When a round ends, the orchestrator reads its ledger line and its note, chooses the next angle, and starts the next round. If the host cannot start a fresh session, run the round in the same session, and still write the ledger line and note before starting the next round, as if a stranger will read them.
+Rounds run one after another, never in parallel. Two rounds at once would hunt in the same files and tend the same PRs. The orchestrator starts the next round as soon as the last one reports, until the deadline or round count is reached.
+
+Between rounds, the orchestrator:
+
+1. reads the round's report, its ledger line and its hand-over note;
+2. removes the round's worktrees if the round left any;
+3. chooses the next angle, and switches angle when the round came back empty;
+4. widens the scope when the files no open PR touches have run out;
+5. writes the next brief from the ledger and the report, and starts the next round.
+
+When the deadline has passed, the orchestrator starts no new round. A round already running finishes and reports. Then the orchestrator writes the [final summary](#report).
+
+Start each worker with a mechanism that works unattended, because the loop often runs overnight with no one to approve a prompt. Running the host's agent CLI without interaction works on every [harness Factory supports](roles.md#start-a-maintenance-round-on-each-harness). Some hosts also start workers inside the orchestrator's own process, and some stop starting new sessions after many automated turns in a row. When one way of starting a worker is refused, use the other, and note the switch in the ledger. Only when the host can start no worker at all, run the round in the orchestrator's own session, and still write the ledger line and note before the next round, as if a stranger will read them.
+
+A worker needs to edit files, run the project's checks, use Git and open PRs on the forge. Factory's own [roles](roles.md) run in sandboxes that can't commit or push, so a round is not a Factory role. The worker can still call Factory commands such as `factory compare` and `factory review`.
 
 ## Keep a ledger and hand-over notes
 
@@ -48,13 +62,13 @@ Tend only PRs that the ledger records as `ship=#N` or that the caller names. Fol
 
 A behavior-preserving refactor may merge when the caller allowed merging, the repository's rules allow it, the required checks pass on the current head, a required approval exists and no review comment is unanswered. A design simplification never merges inside the loop, because a person has to weigh the trade-off it proposes.
 
-After tending, count the loop's PRs that are waiting for review. If five or more are waiting, stop the loop and report them. More PRs would wait in the same queue.
+After tending, count the loop's PRs that are waiting for review. If five or more are waiting, ship nothing this round and say so in the report, and the orchestrator stops the loop. More PRs would wait in the same queue.
 
 ## Choose where to look
 
 Avoid every file that an open PR changes, whoever opened it. Use the `files` field of the PR list above. Skip ideas from the loop's PRs that were closed without merging.
 
-Change the angle from one round to the next. Use the ledger to choose one that recent rounds haven't tried:
+The orchestrator names an angle in each brief, and the ledger shows which angles recent rounds tried. Change the angle from one round to the next:
 
 - **Dead code**: unused exports, branches no caller reaches, flags that are always on, compatibility code for callers that are gone.
 - **Duplication**: two implementations of one rule, helpers that wrap a helper, fixtures copied between tests.
@@ -64,7 +78,7 @@ Change the angle from one round to the next. Use the ledger to choose one that r
 
 Read the code before you run tools. Lint findings are already enforced in CI and rarely worth a round. Look for what a senior engineer would want fixed: logic with no clear home, a module that grew in the wrong direction, a rule that lives in two places.
 
-When the files no open PR touches run out, or two rounds in a row find nothing worth shipping, widen the scope to the area's direct callers and the code they share. Record the wider scope in the ledger so later rounds keep it. When the widest reasonable scope also comes up empty twice, stop the loop and say so.
+When the files no open PR touches run out, or two rounds in a row find nothing worth shipping, the orchestrator widens the scope to the area's direct callers and the code they share, and records the wider scope in the ledger so later rounds keep it. A worker that runs out of free files in its scope says so in its report. When the widest reasonable scope also comes up empty twice, the orchestrator stops the loop.
 
 ## Choose the kind of change
 
@@ -112,4 +126,12 @@ Three failures matter. A regression ships because the round trusted review or CI
 
 ## Report
 
-At the end of each round, the round reports to the orchestrator in two or three sentences: what it tended, what it shipped or why it shipped nothing, and the lead for the next round. When the loop stops, the orchestrator gives the caller the PRs it opened, which merged, which wait for review, the rounds that shipped nothing and why, and the reason the loop stopped.
+At the end of each round, the worker reports to the orchestrator in two or three sentences: what it tended, what it shipped or why it shipped nothing, and the lead for the next round.
+
+When the loop stops, the orchestrator gives the caller a final summary:
+
+- each round's PR, or the reason it shipped nothing;
+- the net production lines each PR added or removed;
+- which PRs merged and which wait for review;
+- the leads the loop left for later;
+- why the loop stopped: the deadline, the round count, the review queue, or no candidates at the widest scope.

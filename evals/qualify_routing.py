@@ -148,7 +148,7 @@ CASES = {
         "full delivery", True,
     ),
     "maintenance-loop": (
-        "Run a maintenance loop on the billing module tonight. Each round should shrink or simplify something "
+        "Run a maintenance loop on the billing module until 8am. Each round should shrink or simplify something "
         "and open a PR when it finds a change worth shipping. Don't merge anything.",
         "maintenance loop", True,
     ),

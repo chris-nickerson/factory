@@ -145,6 +145,18 @@ Factory starts each Devin turn in an empty private directory rather than in the 
 
 Each turn's receipt records the model Factory requested as `model_requested`, the tier or family it came from as `model_selector`, and what the harness reported as `model_reported`. For Devin, the report is the model of each reply step in this turn. `model_identity` is `matched`, `indeterminate` when the report cannot settle it, `unrequested` when Factory passed no model, or `unreported` when the harness named none. A report is indeterminate when it lists several models or leaves out a revision the request pinned. A turn fails if the harness reports a different model than the one requested.
 
+## Start a maintenance round on each harness
+
+A [maintenance loop](maintenance.md#run-each-round-as-a-fresh-worker) starts each round as a fresh worker. Unlike a role, the worker edits, commits and pushes, so it runs with the caller's own permissions rather than in a Factory sandbox. Start it in the round's worktree with the host harness's non-interactive mode, and pass the brief as the prompt:
+
+| Harness | Start a worker |
+| --- | --- |
+| Codex | `codex exec` |
+| Claude Code | `claude --print` |
+| Devin | `devin --print` |
+
+Give the worker the permissions it needs to run checks, use Git and reach the forge without asking, because nobody is there to answer. If the host also offers workers inside the agent's own process, such as subagents with their own worktree, either kind keeps the context clean. When the host refuses to start one kind, use the other.
+
 ## Saved runs
 
 A run saves its role bindings when it starts. `resume` and `status` reuse the saved harness and model, whatever the current configuration says. A run saved without role bindings keeps a fixed assignment: Claude Code with `opus` for simplification, and Codex for A with Claude Code for B in consensus.
