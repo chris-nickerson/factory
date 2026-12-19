@@ -1,6 +1,6 @@
 ---
 name: software-factory
-description: Use Factory for software engineering work from the first question to a merged PR. Diagnose live symptoms, captured traces and slowdowns. Decide a design with a prototype, or get a design or diagnosis from two models that investigate independently, such as GPT and Claude. Plan or resume multi-stage projects. Implement and verify engineering changes, get an independent review of a scoped diff, simplify a branch, compare implementations, measure performance, verify visual parity and hill-climb a measured outcome. Upgrade dependencies and remediate advisories. Write PR descriptions and documentation, explain a diff in a portable HTML walkthrough, and deliver PRs and PR stacks.
+description: Use Factory for software engineering work from the first question to a merged PR. Diagnose live symptoms, captured traces and slowdowns. Decide a design with a prototype, or get a design or diagnosis from two models that investigate independently, such as GPT and Claude. Plan or resume multi-stage projects. Implement and verify engineering changes, get an independent review of a scoped diff, simplify a branch, compare implementations, measure performance, verify visual parity, hill-climb a measured outcome and run a maintenance loop that ships repeated rounds of cleanup on one area. Upgrade dependencies and remediate advisories. Write PR descriptions and documentation, explain a diff in a portable HTML walkthrough, and deliver PRs and PR stacks.
 ---
 
 # Software Factory
@@ -53,6 +53,7 @@ When using a separate model session, run `factory roles` to see the available ha
 | Build | Simplify a nontrivial PR | Use `factory simplify`. Add `--push REMOTE` only if the user requests publication of each round. [Simplification procedure](references/simplify.md) |
 | Build | Refactor an implementation, or compare output or speed between two checkouts | Use [behavioral comparisons](references/comparisons.md) to capture the caller's result and replay it on both revisions. |
 | Build | Resolve a dependency alert (including Socket) or upgrade a package | Trace the resolved package, make a compatible update, and check the actual consumer. [Dependency updates](references/dependencies.md) |
+| Build | Run a maintenance loop on an area: repeated rounds that remove code, speed it up, trim tests or simplify its design | Follow the [maintenance loop](references/maintenance.md). Stay the orchestrator, run rounds back to back as fresh workers until the caller's deadline or round count, ship at most one PR per round and hand over through the ledger. Merge refactors that pass the gates unless the caller says not to. |
 | Build | Hill-climb an outcome over successive experiments | Use the [hill-climbing workflow](references/hill-climbing.md) to choose the next trial and decide which change to keep. |
 | Verify | Run repeatable checks or get an independent review of a scoped diff | Use a frozen contract and the requested checks or review. [Local workflow](references/local.md) |
 | Ship | Write or revise a PR description | Use the [PR writing guide](references/pr-descriptions.md) and the target repository's template. |

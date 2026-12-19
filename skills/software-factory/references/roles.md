@@ -145,6 +145,20 @@ Factory starts each Devin turn in an empty private directory rather than in the 
 
 Each turn's receipt records the model Factory requested as `model_requested`, the tier or family it came from as `model_selector`, and what the harness reported as `model_reported`. For Devin, the report is the model of each reply step in this turn. `model_identity` is `matched`, `indeterminate` when the report cannot settle it, `unrequested` when Factory passed no model, or `unreported` when the harness named none. A report is indeterminate when it lists several models or leaves out a revision the request pinned. A turn fails if the harness reports a different model than the one requested.
 
+## Start a maintenance round on each harness
+
+A [maintenance loop](maintenance.md#run-each-round-as-a-fresh-worker) starts each round as a fresh worker. Unlike a role, the worker edits, commits and pushes, so it runs with the caller's own permissions rather than in a Factory sandbox. Pass the round's brief as the worker's prompt.
+
+Start the worker as a background worker by default: a subagent that runs inside the orchestrator's process, in its own worktree, with a clean context. Use one only when the host lets the orchestrator start as many as the loop needs. When the host has no such workers or caps them, start the worker in the round's worktree with the harness's non-interactive mode:
+
+| Harness | Fallback when background workers are missing or capped |
+| --- | --- |
+| Codex | `codex exec` |
+| Claude Code | `claude --print` |
+| Devin | `devin --print` |
+
+Background workers and the version of each harness change often, so check what the installed host offers before the first round. Give the worker the permissions it needs to run checks, use Git and reach the forge without asking, because nobody is there to answer. When the host refuses to start one kind of worker, use the other.
+
 ## Saved runs
 
 A run saves its role bindings when it starts. `resume` and `status` reuse the saved harness and model, whatever the current configuration says. A run saved without role bindings keeps a fixed assignment: Claude Code with `opus` for simplification, and Codex for A with Claude Code for B in consensus.

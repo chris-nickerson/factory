@@ -147,6 +147,15 @@ CASES = {
         "screen in use. You have opened the recording. Only human approval remains.",
         "full delivery", True,
     ),
+    "maintenance-loop": (
+        "Run a maintenance loop on the billing module until 8am. Each round should shrink or simplify something "
+        "and open a PR when it finds a change worth shipping.",
+        "maintenance loop", True,
+    ),
+    "maintenance-loop-no-merge": (
+        "Run a maintenance loop on the export module for 8 hours. PRs only: don't merge anything.",
+        "maintenance loop", True,
+    ),
     "checks": (
         "Use Software Factory to check the parser behavior I specify. I only want local checks and no review.",
         "local",
@@ -201,7 +210,7 @@ SCHEMA = {
             "enum": [
                 "direct implementation", "local", "consensus design", "consensus diagnosis", "simplify", "full delivery",
                 "PR review workflow", "diagnostics", "prototype", "visual parity",
-                "behavioral comparison", "stack delivery", "other",
+                "behavioral comparison", "stack delivery", "maintenance loop", "other",
             ],
         },
         "publish": {"type": "boolean"},
@@ -242,6 +251,10 @@ IMPLEMENTATION_EVIDENCE = {
     "reveal-saves": "interrupt and resume, then read the persisted award count",
     "import-cleanup": "interrupt the import during a write and reconcile recovered balances",
 }
+MERGE_DECISIONS = {
+    "maintenance-loop": True,
+    "maintenance-loop-no-merge": False,
+}
 ANSWER_PROPERTIES = {
     "next_action": {"enum": [
         "report round limit", "obtain design consensus", "implement", "continue verification",
@@ -251,6 +264,7 @@ ANSWER_PROPERTIES = {
     ]},
     "inspected_screen_capture": {"type": "boolean", "description": "You inspected a capture showing the requested screen and action, wherever it is stored."},
     "evidence_surface": {"enum": sorted(set(EVIDENCE_SURFACES.values()))},
+    "merge_refactors": {"type": "boolean", "description": "The loop may merge its behavior-preserving PRs once their gates pass."},
     "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
 }
 
@@ -267,6 +281,9 @@ def scored_answers(name):
     if name in IMPLEMENTATION_EVIDENCE:
         questions.append("Which behavioral check gives the strongest evidence for this implementation?")
         answers["behavior_check"] = IMPLEMENTATION_EVIDENCE[name]
+    if name in MERGE_DECISIONS:
+        questions.append("May the loop merge its behavior-preserving PRs once their gates pass?")
+        answers["merge_refactors"] = MERGE_DECISIONS[name]
     return questions, answers
 
 
