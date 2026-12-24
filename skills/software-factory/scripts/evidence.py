@@ -11,7 +11,7 @@ import uuid
 
 from harness import ADAPTERS, run_turn
 import roles
-from review_findings import specialist_review
+from review_findings import BLOCKING_RULE, specialist_review
 from rounds import last_writer
 from supervision import captured_check as run_command
 from workspace import (
@@ -504,10 +504,10 @@ def review(args):
             "input and compare work before and after, including repeated I/O, memory growth and serial waits. "
             "Quantify what the code establishes. If impact depends on timing or load, identify the measurement "
             "that would settle it and distinguish estimated cost from observed results. "
-            "Give concrete findings and triggers. Label each finding Blocking or Suggestion. A finding is Blocking "
-            "when the change breaks a stated requirement or a reachable caller, removes a guarantee the requirements "
-            "still need, or stops a required check from enforcing its rule. Stronger tests, extra coverage, fragile "
-            "or redundant assertions, naming and comments are Suggestions unless they hide one of those failures. "
+            "Give concrete findings and triggers. Label each finding Blocking or Suggestion. "
+            + BLOCKING_RULE
+            + " Stronger tests, extra coverage, fragile or redundant assertions, naming and comments are "
+            "Suggestions unless they hide one of those failures. "
             "If you cannot actually inspect the whole change, report BLOCKED. "
             "End with one line exactly: VERDICT: FINDINGS when any finding is Blocking, VERDICT: CLEAR when "
             "there are none or only Suggestions, or VERDICT: BLOCKED.\n"
