@@ -180,6 +180,15 @@ class SwarmTests(unittest.TestCase):
         self.assertIn("line 2", error)
         self.assertIn("has no src/billing/inovice.py", error)
 
+    def test_a_reopening_names_a_merged_commit(self):
+        self.git("checkout", "-q", "-b", "change")
+        unmerged = self.commit("change", {"src/tax.py": "tax"})
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--squash", "change")
+        self.git("commit", "-q", "-m", "squashed")
+        self.add("reopen", commit=unmerged, paths=["src/billing/invoice.py"], reason="Its tax rule moved")
+        self.assertIn(f"line 1: Commit {unmerged} isn't merged", self.status()["error"])
+
     def test_a_reading_of_an_unmerged_branch_does_not_count(self):
         self.git("checkout", "-q", "-b", "feature")
         self.commit("feature", {"src/tax.py": "another tax"})
@@ -199,11 +208,6 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(self.status()["findings"]["next"], ["tax"])
         self.git("merge", "-q", "fix")
         self.assertEqual(self.status()["findings"]["fixed"], 1)
-        self.git("revert", "--no-edit", fix)
-        self.assertEqual(self.status()["findings"]["next"], ["tax"])
-        self.commit("unrelated", {"README.md": "readme"})
-        self.assertEqual(self.status()["findings"]["next"], ["tax"])
-        self.git("reset", "-q", "--hard", fix)
 
         accepted = self.log.read_text()
         for change, reason in (
@@ -255,22 +259,28 @@ class SwarmTests(unittest.TestCase):
             self.add("resolution", finding="tax", outcome="fixed", commit=fix, by="fixer", confirmed_by="checker")
             self.assertEqual(self.status()["findings"]["next"], ["tax"])
 
-    def test_restoring_the_files_a_finding_describes_does_not_fix_it(self):
+    def test_undoing_a_fix_requires_another_reading(self):
+        self.read(".")
+        self.read(".", "src", "src/billing", "vendor", level="design")
         self.finding("tax")
         self.commit("edit", {"src/billing/refund.py": "refund v2"})
-        restored = self.commit("restore", {"src/billing/refund.py": "refund"})
-        self.add("resolution", finding="tax", outcome="fixed", commit=restored, by="fixer", confirmed_by="checker")
-        self.assertEqual(self.status()["findings"]["next"], ["tax"])
-
-    def test_a_partly_reverted_fix_needs_another_resolution(self):
-        self.finding("tax")
-        fix = self.commit("fix", {"src/billing/refund.py": "refund v2", "tests/refund.py": "test"})
+        fix = self.commit("fix", {"src/billing/refund.py": "refund v3", "README.md": "readme"})
+        self.read("README.md")
         self.add("resolution", finding="tax", outcome="fixed", commit=fix, by="fixer", confirmed_by="checker")
-        self.assertEqual(self.status()["findings"]["fixed"], 1)
-        moved = self.commit("move", {"src/billing/refund.py": "refund", "src/billing/invoice.py": "both"})
+        self.commit("undo", {"src/billing/refund.py": "refund"})
+        report = self.status()
+        self.assertEqual(report["findings"]["fixed"], 1)
+        self.assertEqual(report["coverage"]["code"]["next"], ["src/billing/refund.py"])
+        self.assertCountEqual(report["coverage"]["design"]["next"], [".", "src", "src/billing"])
+        self.read("src/billing/refund.py")
+        self.assertEqual(self.status()["coverage"]["code"]["next"], [])
+
+    def test_a_commit_that_changes_nothing_fixes_nothing(self):
+        self.finding("tax")
+        self.git("commit", "-q", "--allow-empty", "-m", "fix")
+        self.add("resolution", finding="tax", outcome="fixed", commit=self.git("rev-parse", "HEAD"),
+                 by="fixer", confirmed_by="checker")
         self.assertEqual(self.status()["findings"]["next"], ["tax"])
-        self.add("resolution", finding="tax", outcome="fixed", commit=moved, by="fixer", confirmed_by="checker")
-        self.assertEqual(self.status()["findings"]["fixed"], 1)
 
     def test_a_pass_lists_only_its_reviewers_findings_on_the_same_files(self):
         self.finish()
@@ -283,6 +293,9 @@ class SwarmTests(unittest.TestCase):
         self.assertIn("Finding early is logged for another", self.status()["error"])
         self.log.write_text(accepted)
         self.commit("unrelated", {"README.md": "readme"})
+        self.final_pass("final-4", findings=["new", "new"])
+        self.assertIn("same thing twice", self.status()["error"])
+        self.log.write_text(accepted)
         self.final_pass("final-3", findings=["late"])
         self.assertIn("Finding late is logged for another", self.status()["error"])
 
