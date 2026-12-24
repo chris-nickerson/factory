@@ -1,5 +1,6 @@
 """Supervise process groups and optional command deadlines for one coordinator."""
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -18,11 +19,46 @@ class ProcessError(RuntimeError):
     """The process could not start, or its execution was interrupted."""
 
 
+def _group_states(pgid):
+    """List the state of each process in a group, or nothing if ps fails."""
+    try:
+        listing = subprocess.run(
+            ["ps", "-A", "-o", "pgid=,stat="],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    rows = (line.split() for line in listing.splitlines())
+    return [row[1] for row in rows if row[0] == str(pgid)]
+
+
+def _signal_group(pgid, signum):
+    """Signal a group. Raise ProcessLookupError if none of it is still running."""
+    try:
+        os.killpg(pgid, signum)
+    except PermissionError:
+        # A running process that belongs to another user raises this on any
+        # system. macOS also raises it for a group of zombies.
+        if sys.platform != "darwin":
+            raise
+        states = _group_states(pgid)
+        if states and all(state.startswith("Z") for state in states):
+            raise ProcessLookupError(f"Process group {pgid} has exited") from None
+        if not states:
+            # Zombies can be reaped before ps lists them. This raises
+            # ProcessLookupError if the group has disappeared.
+            os.killpg(pgid, 0)
+        raise
+
+
 def _gone(pid, *, group=False):
     if type(pid) is not int or pid <= 0:
         return False
     try:
-        (os.killpg if group else os.kill)(pid, 0)
+        (_signal_group if group else os.kill)(pid, 0)
     except ProcessLookupError:
         return True
     except (PermissionError, OverflowError):
@@ -147,10 +183,24 @@ def execute_owned(argv, *, cwd, stdin, stdout, stderr, timeout, on_start, env=No
         finally:
             # The leader can exit while a child in the group is still writing.
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
+                _signal_group(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            proc.wait()
+            except PermissionError as error:
+                # The caller gets this error only after the leader exits.
+                if proc.poll() is None:
+                    with contextlib.suppress(OSError):
+                        print(
+                            f"Can't stop process group {proc.pid}: {error}. "
+                            "Waiting for its command to exit.",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                raise
+            finally:
+                # A launcher that never got its go-ahead exits when this closes.
+                parent.close()
+                proc.wait()
 
 
 def _check_worker(path):
