@@ -42,7 +42,7 @@ Only the orchestrator appends to the log. Workers return their entries in their 
 
 Write down the commit the swarm starts from in the notes. The behavior baseline, the change trials and the final report all compare against it.
 
-Read the target repository's instructions first. Its ticket keys, commit conventions, required checks and required approvals bind the swarm. If every PR needs a person's approval, say so before starting and agree with the caller how approvals will keep up.
+Read the target repository's instructions first. Its ticket keys, commit conventions, required checks and required approvals bind the swarm. If every PR needs a person's approval, say so before starting and agree with the caller how approvals will keep up. Check, without changing anything, that the forge account in use can open and merge PRs there. For GitHub, run `gh repo view OWNER/REPO --json viewerPermission`; `WRITE` or higher is enough. If it can't, ask the caller which account the swarm may use, and put the answer in every brief that opens or merges a PR.
 
 ## Decide the design first
 
