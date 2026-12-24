@@ -147,11 +147,11 @@ Each turn's receipt records the model Factory requested as `model_requested`, th
 
 ## Start an unattended worker on each harness
 
-A [maintenance loop](maintenance.md#run-each-round-as-a-fresh-worker) starts each round as a fresh worker, and an [architecture swarm](swarm.md#set-up-the-swarm) starts many workers at once. Unlike a role, a worker can edit, commit and push, so it runs with the caller's own permissions rather than in a Factory sandbox. Pass the brief as the worker's prompt.
+A [maintenance loop](maintenance.md#run-each-round-as-a-fresh-worker) starts each round as a fresh worker, and an [architecture swarm](swarm.md#set-up-the-swarm) starts many workers at once. Unlike a role, a worker can edit, commit and push, so it runs with the caller's own permissions rather than in a Factory sandbox. Pass the brief as the worker's prompt. On a command line, save the brief to a file and send it on standard input. Claude Code's `--allowedTools` and `--disallowedTools` take every word that follows them, so a prompt written after either one is read as a list of tools.
 
-Start the worker as a background worker by default: a subagent that runs inside the orchestrator's process, in its own worktree, with a clean context. Use one only when the host lets the orchestrator start as many as the work needs in all. A limit on how many run at once is fine: queue the rest. When the host has no such workers or caps the total, start the worker in its own worktree with the harness's non-interactive mode:
+Start the worker as a background worker by default: a subagent that runs inside the orchestrator's process, in its own worktree, with a clean context. Use one only when the host lets the orchestrator start as many as the work needs in all, and when the work may know about the repository. A swarm's [blind architects](swarm.md#decide-the-design-first) may not. A limit on how many run at once is fine: queue the rest. When the host has no such workers or caps the total, start the worker in its own worktree with the harness's non-interactive mode. Start a blind architect that way too, in a folder outside the repository:
 
-| Harness | Fallback when background workers are missing or capped |
+| Harness | Non-interactive mode |
 | --- | --- |
 | Codex | `codex exec` |
 | Claude Code | `claude --print` |
