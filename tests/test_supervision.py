@@ -1,5 +1,6 @@
 """End-to-end process ownership through the Factory verification CLI."""
 
+import io
 import json
 import os
 from pathlib import Path
@@ -9,9 +10,35 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 
 FACTORY = Path(__file__).resolve().parents[1] / "factory"
+sys.path.insert(0, str(FACTORY.resolve().parent))
+import supervision  # noqa: E402
+
+# Exits 0 and leaves its process group holding one zombie. The zombie's parent
+# moves to a group of its own and does not reap the zombie until `stop` exists.
+LEAVE_ZOMBIE = """
+import os, pathlib, subprocess, sys, time
+stop = pathlib.Path(sys.argv[1])
+read, write = os.pipe()
+if os.fork() == 0:
+    child = os.fork()
+    if child == 0:
+        os._exit(0)
+    ps = ["ps", "-o", "stat=", "-p", str(child)]
+    while not subprocess.check_output(ps, text=True).startswith("Z"):
+        time.sleep(0.01)
+    os.setpgid(0, 0)
+    os.write(write, b"x")
+    deadline = time.monotonic() + 30
+    while not stop.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    os._exit(0)
+os.close(write)
+sys.exit(0 if os.read(read, 1) else 1)
+"""
 
 
 def wait_for(predicate, seconds=5):
@@ -23,6 +50,73 @@ def wait_for(predicate, seconds=5):
 
 
 class CommandSupervisionTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin", "Linux can signal a zombie")
+    def test_group_of_zombies_counts_as_stopped(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            repo, stop = root / "app", root / "stop"
+            repo.mkdir()
+            argv = [sys.executable, "-c", LEAVE_ZOMBIE, str(stop)]
+            contract = root / "contract.json"
+            contract.write_text(
+                json.dumps([{"id": "test", "expect": "completes", "argv": argv}])
+            )
+            env = dict(os.environ, FACTORY_STATE_DIR=str(root / "state"))
+            start = [FACTORY, "start", "--repo", repo, "--task", "check a zombie"]
+            state = json.loads(
+                subprocess.check_output([*start, "--contract", contract], env=env)
+            )
+            try:
+                checked = subprocess.run(
+                    [FACTORY, "check", state["run"]],
+                    env=env,
+                    text=True,
+                    capture_output=True,
+                    timeout=20,
+                )
+                self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+                (receipt,) = Path(state["state"]).glob("*.log.process.json")
+                group = json.loads(receipt.read_text())["pgid"]
+                with self.assertRaises(PermissionError):
+                    os.killpg(group, 0)
+                turn = {"status": "running", "pgid": group}
+                self.assertTrue(supervision.turn_stopped(turn))
+                # Zombies don't explain a refused signal on Linux.
+                with patch.object(sys, "platform", "linux"):
+                    self.assertFalse(supervision.turn_stopped(turn))
+            finally:
+                stop.touch()
+
+    def test_refused_kill_of_a_live_process_is_reported(self):
+        groups = []
+        errors = io.StringIO()
+        read, write = os.pipe()
+        with (
+            os.fdopen(read) as liveness,
+            os.fdopen(write, "w"),
+            patch.object(sys, "stdin", liveness),
+            patch.object(sys, "stderr", errors),
+        ):
+            try:
+                with patch("supervision.os.killpg", side_effect=PermissionError):
+                    with self.assertRaises(PermissionError):
+                        supervision.execute_owned(
+                            ["sh", "-c", "sleep 30 & sleep 2"],
+                            cwd=None,
+                            stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=1,
+                            on_start=groups.append,
+                        )
+                    self.assertIn(f"process group {groups[0]}", errors.getvalue())
+                    with self.assertRaises(ChildProcessError):
+                        os.waitpid(groups[0], os.WNOHANG)
+                    receipt = {"status": "running", "pgid": groups[0]}
+                    self.assertFalse(supervision.turn_stopped(receipt))
+            finally:
+                os.killpg(groups[0], signal.SIGKILL)
+
     def test_signalled_coordinator_cleans_up_shell_and_descendant(self):
         for signum in (signal.SIGTERM, signal.SIGKILL):
             with self.subTest(signum=signum), tempfile.TemporaryDirectory() as name:
