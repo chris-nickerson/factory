@@ -106,12 +106,20 @@ def read_log(path, repo):
                 entry["paths"] = [str(PurePosixPath(p)) for p in entry["paths"]]
             entries[number] = entry
         trees = tree_ids(repo, {e["commit"] for e in entries.values() if "commit" in e})
+        findings = {e["id"]: e for e in entries.values() if e["kind"] == "finding"}
         for number, entry in entries.items():
             if "commit" in entry and entry["commit"] not in trees:
                 raise ValueError(f"Commit {entry['commit']} isn't in {repo}")
             # A misspelled path would reopen nothing, and nobody would notice.
             if entry["kind"] == "reopen" and (missing := absent(repo, entry)):
                 raise ValueError(f"Commit {entry['commit']} has no {', '.join(missing)}")
+            # Another finding's ID would hide this reviewer's until it is logged.
+            for key in entry["findings"] if entry["kind"] == "pass" else ():
+                found = findings.get(key, entry)
+                if found["by"] != entry["by"] or trees[found["commit"]] != trees[entry["commit"]]:
+                    raise ValueError(
+                        f"Finding {key} is logged for another reviewer or for other files"
+                    )
     except (TypeError, ValueError) as error:
         raise ValueError(f"{path}, line {number}: {error}") from error
     return list(entries.values()), trees
@@ -171,10 +179,13 @@ def changed_paths(repo, pairs):
         input="".join(f"{old} {new}\n" for old, new in pairs).encode(),
     ).stdout
     # Git prints each pair ahead of its paths, in the order given.
-    paths = {}
+    paths, end = {}, len(output)
     for old, new in reversed(pairs):
-        output, _, listing = output.rpartition(f"{old} {new}\n".encode())
-        paths[old, new] = {os.fsdecode(path) for path in listing.split(b"\0") if path}
+        header = f"{old} {new}\n".encode()
+        start = output.rindex(header, 0, end)
+        listing = output[start + len(header):end].split(b"\0")
+        paths[old, new] = {os.fsdecode(path) for path in listing if path}
+        end = start
     return paths
 
 
@@ -255,13 +266,13 @@ def merged_fixes(entries, trees, repo, commit, history):
     changed = changed_paths(
         repo, [(before[fix], new) for fix in before for new in (trees[fix], trees[commit])]
     )
-    # Files identical to the ones the finding describes hold no fix, and a fix is
-    # lost once every file it changed is back to what it was.
+    # Files identical to the ones the finding describes hold no fix, and a fix
+    # needs another look once any file it changed is back to what it was.
     return {
         (key, fix)
         for key, fix in fixes
         if trees[seen_in[key]] != trees[commit]
-        and changed[before[fix], trees[fix]] & changed[before[fix], trees[commit]]
+        and set() < changed[before[fix], trees[fix]] <= changed[before[fix], trees[commit]]
     }
 
 
@@ -333,7 +344,7 @@ def judge_passes(entries, trees, commit, findings):
     worked, tested = set(), set()
     for entry in entries:
         if entry["kind"] == "finding":
-            raised[entry["by"]].add((entry["id"], trees[entry["commit"]]))
+            raised[entry["by"]].add(entry["id"])
         elif entry["kind"] == "pass":
             readings[entry["by"]] += 1
         else:
@@ -344,9 +355,8 @@ def judge_passes(entries, trees, commit, findings):
     for entry in entries:
         if entry["kind"] != "pass" or trees[entry["commit"]] != trees[commit]:
             continue
-        by, declared = entry["by"], {(key, trees[commit]) for key in entry["findings"]}
-        refuted = all(findings[key] == "refuted" for key in entry["findings"])
-        # A finding from other files means that the reviewer read those, not these.
+        by, declared = entry["by"], set(entry["findings"])
+        refuted = all(findings[key] == "refuted" for key in declared)
         if by in worked or readings[by] > 1 or raised[by] - declared:
             state = "NOT_INDEPENDENT"
         elif (entry["brief"], entry["model"]) not in tested:

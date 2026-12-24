@@ -262,14 +262,29 @@ class SwarmTests(unittest.TestCase):
         self.add("resolution", finding="tax", outcome="fixed", commit=restored, by="fixer", confirmed_by="checker")
         self.assertEqual(self.status()["findings"]["next"], ["tax"])
 
-    def test_a_pass_covers_the_files_its_reviewer_read(self):
+    def test_a_partly_reverted_fix_needs_another_resolution(self):
+        self.finding("tax")
+        fix = self.commit("fix", {"src/billing/refund.py": "refund v2", "tests/refund.py": "test"})
+        self.add("resolution", finding="tax", outcome="fixed", commit=fix, by="fixer", confirmed_by="checker")
+        self.assertEqual(self.status()["findings"]["fixed"], 1)
+        moved = self.commit("move", {"src/billing/refund.py": "refund", "src/billing/invoice.py": "both"})
+        self.assertEqual(self.status()["findings"]["next"], ["tax"])
+        self.add("resolution", finding="tax", outcome="fixed", commit=moved, by="fixer", confirmed_by="checker")
+        self.assertEqual(self.status()["findings"]["fixed"], 1)
+
+    def test_a_pass_lists_only_its_reviewers_findings_on_the_same_files(self):
         self.finish()
-        self.finding("late", by="final-3")
-        self.add("resolution", finding="late", outcome="refuted", reason="The rules differ by law",
-                 by="fixer", confirmed_by="checker")
+        for key, by in (("early", "reader"), ("late", "final-3")):
+            self.finding(key, by=by)
+            self.add("resolution", finding=key, outcome="refuted", reason="The rules differ by law",
+                     by="fixer", confirmed_by="checker")
+        accepted = self.log.read_text()
+        self.final_pass("final-4", findings=["early"])
+        self.assertIn("Finding early is logged for another", self.status()["error"])
+        self.log.write_text(accepted)
         self.commit("unrelated", {"README.md": "readme"})
         self.final_pass("final-3", findings=["late"])
-        self.assertEqual(self.status()["passes"]["current"][0]["state"], "NOT_INDEPENDENT")
+        self.assertIn("Finding late is logged for another", self.status()["error"])
 
     def test_an_earlier_reporter_is_not_a_fresh_reviewer(self):
         self.finish()
