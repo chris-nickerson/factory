@@ -181,6 +181,7 @@ class SwarmTests(unittest.TestCase):
         self.assertIn("has no src/billing/inovice.py", error)
 
     def test_a_change_merged_from_an_older_branch_requires_another_reading(self):
+        self.commit("shared by both branches", {"src/tax.py": "tax"})
         self.git("checkout", "-q", "-b", "older")
         self.commit("change", {"src/billing/refund.py": "refund v2"})
         self.git("checkout", "-q", "main")
@@ -188,10 +189,28 @@ class SwarmTests(unittest.TestCase):
         self.read(".")
         # The change arrives through the merge's second parent, as seen from the reading.
         self.git("checkout", "-q", "older")
-        self.git("merge", "-q", "-m", "update", "main")
+        self.git("merge", "-q", "--no-commit", "main")
+        self.commit("update", {"README.md": "edited in the merge"})
         self.git("checkout", "-q", "main")
         self.git("merge", "-q", "older")
-        self.assertEqual(self.status()["coverage"]["code"]["next"], ["src/billing/refund.py"])
+        self.assertEqual(self.status()["coverage"]["code"]["next"], ["README.md", "src/billing/refund.py"])
+
+    def test_a_merge_that_discards_a_fix_requires_another_reading(self):
+        self.commit("shared by both branches", {"src/tax.py": "tax"})
+        self.finding("tax")
+        self.git("checkout", "-q", "-b", "fix")
+        fix = self.commit("fix", {"src/billing/refund.py": "refund v2"})
+        self.git("checkout", "-q", "main")
+        self.commit("meanwhile", {"README.md": "readme"})
+        self.finish()
+        self.assertEqual(self.status()["passes"]["clean"], 3)
+        self.git("merge", "-q", "-s", "ours", "-m", "keep main", "fix")
+        self.add("resolution", finding="tax", outcome="fixed", commit=fix, by="fixer", confirmed_by="checker")
+        report = self.status()
+        self.assertEqual(report["coverage"]["code"]["next"], ["src/billing/refund.py"])
+        self.assertCountEqual(report["coverage"]["design"]["next"], [".", "src", "src/billing"])
+        self.assertEqual((report["findings"]["fixed"], report["passes"]["clean"]), (1, 0))
+        self.assertEqual(report["gates"]["behavior"]["state"], "STALE")
 
     def test_a_reopening_names_a_merged_commit(self):
         self.git("checkout", "-q", "-b", "change")

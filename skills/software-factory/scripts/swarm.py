@@ -211,21 +211,27 @@ def changed_paths(repo, pairs):
 
 
 def changed_since(repo, history, evidence):
-    """Map each merged commit in evidence to the files that later commits touched.
+    """Map each merged commit in evidence to the files touched by commits it lacks.
 
-    Contents can't answer this. Work that undoes a fix restores an older version,
-    and evidence from before the fix would count again.
+    Contents can't answer this. Work that undoes a fix, or a merge that discards
+    one, leaves an older version, and evidence for that version would count again.
     """
     changed = {name: set() for name in evidence if name in history}
-    steps = [
-        (history[before].tree, later.tree, history[before].contains & changed.keys())
-        for later in history.values()
-        for before in later.parents
-        if history[before].contains
-    ]
-    paths = changed_paths(repo, [(old, new) for old, new, seen in steps if seen])
-    for old, new, seen in steps:
-        for name in seen:
+    holders = defaultdict(frozenset)  # The evidence commits that include each commit.
+    steps = []
+    for name, commit in reversed(history.items()):
+        if name in changed:
+            holders[name] |= {name}
+        lacking = changed.keys() - holders[name]
+        for parent in commit.parents:
+            holders[parent] = holders[parent] | holders[name] if holders[parent] else holders[name]
+            # A merge also differs from a parent by work that the evidence has already.
+            stale = lacking if len(commit.parents) == 1 else lacking & history[parent].contains
+            if stale:
+                steps.append((history[parent].tree, commit.tree, stale))
+    paths = changed_paths(repo, [(old, new) for old, new, _ in steps])
+    for old, new, stale in steps:
+        for name in stale:
             changed[name] |= paths[old, new]
     return changed
 
