@@ -81,6 +81,8 @@ Readers use a commit on the branch the swarm is improving, and the log records i
 
 Move boundaries first, then modules, then functions. Polishing a function that the next change deletes is wasted work. Group findings that share a cause and remove the cause. For changes that depend on each other, keep a [multi-stage plan](plans.md).
 
+After a round of reading, and before anyone edits, have one fresh worker check all the open findings together. It argues against each one, corrects any proposed fix that would break something or do more than it needs to, and says what would prove the fix safe. Then it groups the findings into PRs, lists each PR's files and gives an order to any that share a file. A reader sees only its own share, so this is where overlapping findings and conflicting fixes come to light. If this worker refutes little or nothing, whoever fixes a finding should argue against it again before changing code. When two findings describe the same problem, fix them together and log a resolution for each with the same merged commit.
+
 Three different workers handle each finding: one reports it, one fixes or refutes it and one confirms the result. Whoever fixes it works in a separate worktree and changes only the files the brief assigns. A change that moves a shared interface merges alone, before work that builds on it starts. Finish each migration by deleting the old way. Two patterns for one job are worse than either.
 
 Merge a change when all of these hold:
