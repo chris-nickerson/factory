@@ -85,7 +85,7 @@ After a round of reading, and before anyone edits, have one fresh worker check a
 
 Three different workers handle each finding: one reports it, one fixes or refutes it and one confirms the result. Whoever fixes it works in a separate worktree and changes only the files the brief assigns. A change that moves a shared interface merges alone, before work that builds on it starts. Finish each migration by deleting the old way. Two patterns for one job are worse than either.
 
-Merge a change when all of these hold:
+The worker who made a change stops at a PR that is ready to merge. The orchestrator merges the commit that was confirmed, once all of these hold:
 
 - the behavior drivers match the baseline, or each difference is one the change set out to make and is recorded in the notes;
 - a changed outside contract is one the caller approved, and its migration works on data or a client from the released version;
