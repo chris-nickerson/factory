@@ -69,6 +69,8 @@ Existing violations go in a baseline that can only shrink, and the swarm empties
 
 ## Read everything
 
+Start reading as soon as the caller approves the design. Readers need no build, simulator or lock, so they can work while the baseline and the first changes are still under way. Begin with the files that no planned change will rewrite, and leave the others until those changes merge, because a changed file has to be read again. Give the readers the list of planned changes too, so that they don't report what one already fixes.
+
 Divide the scope so that a worker can read its share closely. Every file is read at the `code` level: names, functions, types, error handling, comments and tests. Every directory is read at the `design` level: what the group owns, what it exposes, what it depends on and whether its files belong together. The repository's root directory is the system level. Tests, build files, CI and documentation are read like everything else.
 
 Give each reader the target page, the paths, the commit, the `read` and `finding` lines from [the log entries](#log-entries) and these instructions:
