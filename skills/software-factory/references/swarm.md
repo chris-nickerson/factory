@@ -88,7 +88,7 @@ Merge a change when all of these hold:
 - an independent `factory review` in a [local run](local.md) has read the diff, with every confirmed finding fixed. Name the target page in the run's `--task` and say that it overrides the patterns of the surrounding code, because the reviewers otherwise expect new code to match its neighbors;
 - the confirming worker sees that the finding is gone and that no sibling of it remains elsewhere.
 
-Log the resolution with the merged commit. A squash merge creates a new commit, so use that one. The fix counts only if it changed something and merged after the commit the finding names. No later change reopens a finding, fixed or refuted. A changed file is unread instead, and its next reader logs whatever is wrong with it as a new finding. The files a fix changed always need a reader who had the fix, even if later work puts their old contents back. If a finding asks to reverse an earlier fix, the design left a question open. Settle it once, as [above](#know-what-finished-means), before anyone edits the code again.
+Log the resolution with the merged commit. A squash merge creates a new commit, so use that one. The fix counts only if it changed something and merged after the commit the finding names. No later change reopens a finding, fixed or refuted. A changed file is unread instead, and its next reader logs whatever is wrong with it as a new finding. That holds even if the change puts back contents that someone read before. If a finding asks to reverse an earlier fix, the design left a question open. Settle it once, as [above](#know-what-finished-means), before anyone edits the code again.
 
 Keep PRs small enough to review, and follow the [PR review workflow](delivery.md#pr-review-workflow). Avoid files that other people's open PRs change until those PRs close. Remove each worktree when its change has merged.
 
@@ -98,7 +98,7 @@ Repeat reading and fixing until `factory swarm` reports no unread paths and no o
 
 An empty list of findings may only mean that the readers got tired. These gates test that. Log each result with its evidence, including failures. The latest result counts.
 
-Every gate except `target` and `planted-flaws` describes one exact set of files, so any later change to the code makes its result stale. Run the cheap ones first: `rules` and `behavior`, then the final passes described below, and `redesign` and `change-trial` once the passes are clean.
+Every gate except `target` and `planted-flaws` describes the files of one commit, so any later change to them makes its result stale, even one that is undone again. Run the cheap ones first: `rules` and `behavior`, then the final passes described below, and `redesign` and `change-trial` once the passes are clean.
 
 | Gate | What must be true |
 | --- | --- |
@@ -122,7 +122,7 @@ Whenever a final pass or the owner finds something, don't stop at the fix. Searc
 
 ## Log entries
 
-Each line of the log is one JSON object. `by` names the worker, and each worker keeps one name. `commit` is a full commit ID, never a branch name or `HEAD`. Paths are relative to the repository root, a directory in a `code` reading covers the files under it, and `.` is the root. Any entry can carry a `note`.
+Each line of the log is one JSON object. `by` names the worker, and each worker keeps one name. `commit` is the full ID of a commit on the branch the swarm is improving, never a branch name or `HEAD`. Paths are relative to the repository root, a directory in a `code` reading covers the files under it, and `.` is the root. Any entry can carry a `note`.
 
 ```json
 {"kind":"exclude","paths":["vendor"],"reason":"Copied from upstream"}

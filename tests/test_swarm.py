@@ -180,6 +180,19 @@ class SwarmTests(unittest.TestCase):
         self.assertIn("line 2", error)
         self.assertIn("has no src/billing/inovice.py", error)
 
+    def test_a_change_merged_from_an_older_branch_requires_another_reading(self):
+        self.git("checkout", "-q", "-b", "older")
+        self.commit("change", {"src/billing/refund.py": "refund v2"})
+        self.git("checkout", "-q", "main")
+        self.commit("meanwhile", {"README.md": "readme"})
+        self.read(".")
+        # The change arrives through the merge's second parent, as seen from the reading.
+        self.git("checkout", "-q", "older")
+        self.git("merge", "-q", "-m", "update", "main")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "older")
+        self.assertEqual(self.status()["coverage"]["code"]["next"], ["src/billing/refund.py"])
+
     def test_a_reopening_names_a_merged_commit(self):
         self.git("checkout", "-q", "-b", "change")
         unmerged = self.commit("change", {"src/tax.py": "tax"})
@@ -264,7 +277,7 @@ class SwarmTests(unittest.TestCase):
         self.read(".", "src", "src/billing", "vendor", level="design")
         self.finding("tax")
         self.commit("edit", {"src/billing/refund.py": "refund v2"})
-        fix = self.commit("fix", {"src/billing/refund.py": "refund v3", "README.md": "readme"})
+        fix = self.commit("tests only", {"README.md": "readme"})
         self.read("README.md")
         self.add("resolution", finding="tax", outcome="fixed", commit=fix, by="fixer", confirmed_by="checker")
         self.commit("undo", {"src/billing/refund.py": "refund"})
@@ -274,6 +287,16 @@ class SwarmTests(unittest.TestCase):
         self.assertCountEqual(report["coverage"]["design"]["next"], [".", "src", "src/billing"])
         self.read("src/billing/refund.py")
         self.assertEqual(self.status()["coverage"]["code"]["next"], [])
+
+    def test_undone_work_does_not_bring_back_final_evidence(self):
+        self.finish()
+        self.commit("change", {"src/billing/refund.py": "refund v2"})
+        self.commit("undo", {"src/billing/refund.py": "refund"})
+        report = self.status()
+        self.assertEqual(report["passes"]["clean"], 0)
+        self.assertEqual(report["gates"]["behavior"]["state"], "STALE")
+        self.refresh("second")
+        self.assertEqual(self.status()["status"], "READY_FOR_OWNER")
 
     def test_a_commit_that_changes_nothing_fixes_nothing(self):
         self.finding("tax")
