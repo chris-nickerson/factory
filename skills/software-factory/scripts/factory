@@ -58,6 +58,7 @@ def main():
     import evidence
     import plan
     import rounds
+    import swarm
     import walkthrough
     from installation import render_update, update
     from workspace import inspect, repo_root
@@ -101,6 +102,7 @@ def main():
     )
     upgrade.set_defaults(action=update, render=render_update)
     plan.register(sub)
+    swarm.register(sub)
     dialogue.register(sub)
     evidence.register(sub)
     rounds.register(sub)

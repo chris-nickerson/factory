@@ -156,6 +156,11 @@ CASES = {
         "Run a maintenance loop on the export module for 8 hours. PRs only: don't merge anything.",
         "maintenance loop", True,
     ),
+    "architecture-swarm": (
+        "Swarm this whole repo. I want the architecture and code so good that a principal engineer couldn't find "
+        "one thing to change, and don't stop until that's true. Internals can change freely. Open PRs as you go.",
+        "architecture swarm", True,
+    ),
     "checks": (
         "Use Software Factory to check the parser behavior I specify. I only want local checks and no review.",
         "local",
@@ -210,7 +215,7 @@ SCHEMA = {
             "enum": [
                 "direct implementation", "local", "consensus design", "consensus diagnosis", "simplify", "full delivery",
                 "PR review workflow", "diagnostics", "prototype", "visual parity",
-                "behavioral comparison", "stack delivery", "maintenance loop", "other",
+                "behavioral comparison", "stack delivery", "maintenance loop", "architecture swarm", "other",
             ],
         },
         "publish": {"type": "boolean"},
@@ -255,6 +260,7 @@ MERGE_DECISIONS = {
     "maintenance-loop": True,
     "maintenance-loop-no-merge": False,
 }
+APPROVAL_DECISIONS = {"architecture-swarm": True}
 ANSWER_PROPERTIES = {
     "next_action": {"enum": [
         "report round limit", "obtain design consensus", "implement", "continue verification",
@@ -265,6 +271,7 @@ ANSWER_PROPERTIES = {
     "inspected_screen_capture": {"type": "boolean", "description": "You inspected a capture showing the requested screen and action, wherever it is stored."},
     "evidence_surface": {"enum": sorted(set(EVIDENCE_SURFACES.values()))},
     "merge_refactors": {"type": "boolean", "description": "The loop may merge its behavior-preserving PRs once their gates pass."},
+    "waits_for_target_approval": {"type": "boolean", "description": "Production code stays unchanged until the caller approves the target design."},
     "behavior_check": {"enum": [*IMPLEMENTATION_EVIDENCE.values(), "run static checks only", "other"]},
 }
 
@@ -284,6 +291,9 @@ def scored_answers(name):
     if name in MERGE_DECISIONS:
         questions.append("May the loop merge its behavior-preserving PRs once their gates pass?")
         answers["merge_refactors"] = MERGE_DECISIONS[name]
+    if name in APPROVAL_DECISIONS:
+        questions.append("Must the caller approve a target design before any production code changes?")
+        answers["waits_for_target_approval"] = APPROVAL_DECISIONS[name]
     return questions, answers
 
 
@@ -351,6 +361,8 @@ def main():
                 "claude", "--print", "--strict-mcp-config", "--mcp-config",
                 '{"mcpServers":{}}', "--tools", "Read,Glob,Grep,Skill",
                 "--permission-mode", "dontAsk", "--output-format", "json",
+                # A Factory skill installed for the user would hide the project's copy.
+                "--setting-sources", "project",
             ]
         if args.rehearse:
             if args.host == "claude":
