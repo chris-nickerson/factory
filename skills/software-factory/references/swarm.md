@@ -36,7 +36,7 @@ Give each swarm its own folder, named for its date and scope. Keep the log there
 factory swarm --repo .
 ```
 
-The folder is in Factory's state directory, and every worktree of the repository gets the same one. Don't keep a swarm in the repository's `.git` directory, because some hosts refuse a worker's writes there. Don't use a session's temporary directory either, because the swarm outlasts the session.
+The folder is in Factory's state directory, and every worktree of the repository gets the same one. Don't keep a swarm in the repository's `.git` directory, because some hosts refuse a worker's writes there. Don't use a session's temporary directory either, because the swarm outlasts the session. Have each worker save the scripts and results that support its report in its own subfolder there, such as `evidence/fixer-2`. Copying them out of temporary storage later is easy to get wrong.
 
 Only the orchestrator appends to the log. Workers return their entries in their reports. To resume a swarm, find its log in `logs`, run `factory swarm` on it and read the newest notes before you assign anything. [The entries](#log-entries) are listed at the end of this page.
 
