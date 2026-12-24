@@ -95,6 +95,8 @@ The worker who made a change stops at a PR that is ready to merge. The orchestra
 - an independent `factory review` in a [local run](local.md) has read the diff, with every confirmed finding fixed. Name the target page in the run's `--task` and say that it overrides the patterns of the surrounding code, because the reviewers otherwise expect new code to match its neighbors;
 - the confirming worker sees that the finding is gone and that no sibling of it remains elsewhere.
 
+When a behavior check is slow or needs a device that every worker shares, such as a browser suite on one graphics card, run it once on several confirmed changes merged together in a scratch worktree. If something differs, leave changes out one at a time to find the cause. Before merging each PR, check that its head is still the commit that was tested.
+
 Log the resolution with the merged commit. A squash merge creates a new commit, so use that one. The fix counts only if it changed something and merged after the commit the finding names. No later change reopens a finding, fixed or refuted. A changed file is unread instead, and its next reader logs whatever is wrong with it as a new finding. That holds even if the change puts back contents that someone read before. If a finding asks to reverse an earlier fix, the design left a question open. Settle it once, as [above](#know-what-finished-means), before anyone edits the code again.
 
 Keep PRs small enough to review, and follow the [PR review workflow](delivery.md#pr-review-workflow). Avoid files that other people's open PRs change until those PRs close. Remove each worktree when its change has merged.
