@@ -2,13 +2,14 @@
 
 from collections import Counter, defaultdict
 from functools import cache
+import hashlib
 import json
 import os
 import re
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from workspace import git, repo_root
+from workspace import check_state_location, git, repo_root, state_root
 
 
 REQUIRED_PASSES = 3
@@ -399,10 +400,29 @@ def judge_passes(entries, current, findings):
     return report
 
 
+def folders(repo):
+    """Say where a repository's swarms go and list the logs it already has."""
+    check_state_location(repo)
+    shared = Path(os.fsdecode(git(
+        repo, "rev-parse", "--path-format=absolute", "--git-common-dir"
+    ).stdout.rstrip(b"\n"))).resolve()
+    # Every worktree shares this directory, and other repositories can share its name.
+    name = shared.parent.name if shared.name == ".git" else shared.name
+    folder = state_root() / "swarms" / f"{name}-{hashlib.sha256(os.fsencode(shared)).hexdigest()[:8]}"
+    # The first swarms kept their logs in the Git directory.
+    logs = [log for home in (folder, shared / "swarm") for log in sorted(home.glob("*/log.jsonl"))]
+    return dict(folder=str(folder), logs=list(map(str, logs)))
+
+
 def swarm(args):
     repo = repo_root(args.repo)
+    if args.log is None:
+        # Exit code 0 would otherwise tell a caller who forgot the log that the swarm is finished.
+        if args.commit is not None:
+            raise ValueError("--commit needs the log to judge it by")
+        return folders(repo), 0
     commit = git(
-        repo, "rev-parse", "--verify", "--end-of-options", f"{args.commit}^{{commit}}"
+        repo, "rev-parse", "--verify", "--end-of-options", f"{args.commit or 'HEAD'}^{{commit}}"
     ).stdout.decode().strip()
     entries, history = read_log(args.log, repo, commit)
     exclusions = [e for e in entries if e["kind"] == "exclude"]
@@ -454,11 +474,15 @@ def register(sub):
     parser = sub.add_parser(
         "swarm", help="Report what an architecture swarm still has to read, fix or prove"
     )
-    parser.add_argument("log", type=Path, help="JSON Lines log of the swarm's evidence")
+    parser.add_argument(
+        "log", type=Path, nargs="?",
+        help="JSON Lines log of the swarm's evidence. Leave it out to see where this "
+        "repository's swarms are kept and which logs exist",
+    )
     parser.add_argument(
         "--repo", default=".", help="checkout or path inside it (default current directory)"
     )
     parser.add_argument(
-        "--commit", default="HEAD", help="commit to judge (default HEAD)"
+        "--commit", help="commit to judge (default HEAD)"
     )
     parser.set_defaults(action=swarm)

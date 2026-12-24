@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -80,6 +81,34 @@ class SwarmTests(unittest.TestCase):
         self.gate("target", path="ARCHITECTURE.md")
         self.gate("planted-flaws", brief="brief-1", models=["opus"])
         self.refresh("final")
+
+    def test_every_worktree_finds_the_same_swarms_outside_the_repository(self):
+        worktree, other = self.root / "worktree", self.root / "other/repo"
+        self.git("worktree", "add", "-q", "--detach", worktree)
+        self.git("init", "-q", other)
+        older = self.repo / ".git/swarm/2026-12-24-whole-repo/log.jsonl"
+        older.parent.mkdir(parents=True)
+        older.touch()
+
+        def folders(repo):
+            result = subprocess.run(
+                [CLI, "swarm", "--repo", repo], text=True, capture_output=True, check=True,
+                env={**os.environ, "FACTORY_STATE_DIR": str(self.root / "state")},
+            )
+            return json.loads(result.stdout)
+
+        folder = Path(folders(self.repo)["folder"])
+        self.assertTrue(folder.is_relative_to(self.root / "state"))
+        log = folder / "2026-12-25-billing/log.jsonl"
+        log.parent.mkdir(parents=True)
+        log.touch()
+        self.assertEqual(folders(self.repo), dict(folder=str(folder), logs=[str(log), str(older)]))
+        self.assertEqual(folders(worktree), folders(self.repo))
+        self.assertNotEqual(folders(other)["folder"], str(folder))
+        forgotten = subprocess.run(
+            [CLI, "swarm", "--repo", self.repo, "--commit", "main"], text=True, capture_output=True
+        )
+        self.assertEqual(forgotten.returncode, 2, forgotten.stdout)
 
     def test_only_the_owner_finishes_and_a_later_commit_reopens_the_swarm(self):
         self.finish()

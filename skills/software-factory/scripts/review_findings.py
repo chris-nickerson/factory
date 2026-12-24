@@ -17,7 +17,13 @@ CLASSIFICATIONS = ("Blocking", "Suggestion")
 BLOCKING_RULE = (
     "A finding is Blocking if the change breaks a stated requirement or a reachable caller, "
     "removes a guarantee the requirements still need, or stops a required check from enforcing "
-    "its rule. Other findings are Suggestions. Specialist severity does not decide this classification."
+    "its rule. When the change adds a test, lint rule or build check, a violation it misses is "
+    "Blocking only if the violation is already in the code or is the main mistake the check was "
+    "written to catch. Other wordings, formats or inputs it misses are Suggestions, even when the "
+    "requirement is worded broadly enough to include them. When the change edits an existing check, "
+    "missing a violation it used to catch is Blocking. So is rejecting valid input the project uses "
+    "today. None of this narrows what code that runs in the product must handle. "
+    "Other findings are Suggestions. Specialist severity does not decide this classification."
 )
 
 
