@@ -109,6 +109,9 @@ def read_log(path, repo):
         for number, entry in entries.items():
             if "commit" in entry and entry["commit"] not in trees:
                 raise ValueError(f"Commit {entry['commit']} isn't in {repo}")
+            # A misspelled path would reopen nothing, and nobody would notice.
+            if entry["kind"] == "reopen" and (missing := absent(repo, entry)):
+                raise ValueError(f"Commit {entry['commit']} has no {', '.join(missing)}")
     except (TypeError, ValueError) as error:
         raise ValueError(f"{path}, line {number}: {error}") from error
     return list(entries.values()), trees
@@ -135,21 +138,62 @@ def tree(repo, commit):
     return files
 
 
-def rev_list(repo, *revisions):
-    return set(git(repo, "rev-list", *revisions).stdout.decode().split())
+def absent(repo, entry):
+    """List an entry's paths that its commit doesn't hold."""
+    listing = git(
+        repo, "--literal-pathspecs", "ls-tree", "-t", "-z", "--name-only", "--full-tree",
+        entry["commit"], "--", *entry["paths"],
+    ).stdout
+    present = {os.fsdecode(name) for name in listing.split(b"\0")} | {"."}
+    return [path for path in entry["paths"] if path not in present]
+
+
+def ancestry(repo, commit, marked):
+    """Map each merged commit to its first parent and the marked commits it contains."""
+    history = {}
+    rows = git(repo, "rev-list", "--topo-order", "--reverse", "--parents", commit)
+    for row in rows.stdout.decode().splitlines():
+        name, *parents = row.split()
+        inherited = [history[parent][1] for parent in parents]
+        contained = inherited[0] if len(inherited) == 1 else frozenset().union(*inherited)
+        if name in marked:
+            contained |= {name}
+        history[name] = parents[0] if parents else None, contained
+    return history
+
+
+def changed_paths(repo, pairs):
+    """Map each pair of tree IDs to the files whose contents or mode differ."""
+    pairs = list(dict.fromkeys(pairs))
+    output = git(
+        repo, "diff-tree", "--stdin", "-r", "-z", "--name-only", "--no-renames",
+        "--ignore-submodules=none",
+        input="".join(f"{old} {new}\n" for old, new in pairs).encode(),
+    ).stdout
+    # Git prints each pair ahead of its paths, in the order given.
+    paths = {}
+    for old, new in reversed(pairs):
+        output, _, listing = output.rpartition(f"{old} {new}\n".encode())
+        paths[old, new] = {os.fsdecode(path) for path in listing.split(b"\0") if path}
+    return paths
 
 
 def contains(directory, path):
     return directory in {".", path} or path.startswith(directory + "/")
 
 
+@cache
+def parents(path):
+    return frozenset(map(str, PurePosixPath(path).parents))
+
+
 def directories(paths):
-    return {str(parent) for path in paths for parent in PurePosixPath(path).parents}
+    return set().union(*map(parents, paths))
 
 
-def unread(entries, trees, repo, commit, merged, in_scope):
+def unread(entries, trees, repo, commit, history, in_scope):
     """List the files and directories no reader has seen as the commit holds them."""
-    current = in_scope(commit)
+    current = in_scope(tree(repo, commit))
     expected = dict(code=sorted(current), design=sorted(directories(current)))
     seen = dict(code=set(), design=set())
 
@@ -165,31 +209,25 @@ def unread(entries, trees, repo, commit, merged, in_scope):
             for path in entry["paths"]:
                 for level in names:
                     names[level] |= inside(path, level)
-    readers_since = {
-        cause: {cause} | rev_list(repo, "--ancestry-path", f"{cause}..{commit}")
-        for cause in reopened
-    }
+    # An unmerged branch can hold other versions of what a file depends on.
+    readings = [e for e in entries if e["kind"] == "read" and e["commit"] in history]
+    changed = changed_paths(repo, [(trees[e["commit"]], trees[commit]) for e in readings])
 
     @cache
     def outdated(read):
         """Files and directories that a reader of an earlier commit saw differently."""
-        files = set()
-        if trees[read] != trees[commit]:
-            files = {path for path, _ in in_scope(read).items() ^ current.items()}
+        files = in_scope(changed[trees[read], trees[commit]])
         names = dict(code=files, design=directories(files))
         for cause, affected in reopened.items():
-            if read not in readers_since[cause]:
+            if cause not in history[read][1]:
                 for level in names:
                     names[level] |= affected[level]
         return names
 
-    for entry in entries:
-        # An unmerged branch can hold other versions of what the file depends on.
-        if entry["kind"] != "read" or entry["commit"] not in merged:
-            continue
+    for entry in readings:
         level, read = entry["level"], set(entry["paths"])
         if level == "code":
-            for folder in read - current.keys():
+            for folder in read - current:
                 read |= inside(folder, level)
         seen[level] |= read - outdated(entry["commit"])[level]
     report = {}
@@ -199,8 +237,36 @@ def unread(entries, trees, repo, commit, merged, in_scope):
     return report
 
 
-def judge_findings(entries, trees, commit, merged):
-    states, seen_in = {}, {}
+def merged_fixes(entries, trees, repo, commit, history):
+    """Return each finding and commit where the commit fixed the finding and still does."""
+    seen_in = {e["id"]: e["commit"] for e in entries if e["kind"] == "finding"}
+    # Only a later commit can fix what a reader saw in an earlier one.
+    fixes = {
+        (e["finding"], e["commit"])
+        for e in entries
+        if e.get("outcome") == "fixed"
+        and e["commit"] in history
+        and e["commit"] != seen_in[e["finding"]]
+        and seen_in[e["finding"]] in history[e["commit"]][1]
+    }
+    before = {fix: history[fix][0] for _, fix in fixes}
+    old = tree_ids(repo, set(before.values()))
+    before = {fix: old[parent] for fix, parent in before.items()}
+    changed = changed_paths(
+        repo, [(before[fix], new) for fix in before for new in (trees[fix], trees[commit])]
+    )
+    # Files identical to the ones the finding describes hold no fix, and a fix is
+    # lost once every file it changed is back to what it was.
+    return {
+        (key, fix)
+        for key, fix in fixes
+        if trees[seen_in[key]] != trees[commit]
+        and changed[before[fix], trees[fix]] & changed[before[fix], trees[commit]]
+    }
+
+
+def judge_findings(entries, fixes):
+    states = {}
     for entry in entries:
         if entry["kind"] == "pass":
             # A finding that a reviewer listed is open even before it is logged.
@@ -208,13 +274,9 @@ def judge_findings(entries, trees, commit, merged):
                 states.setdefault(key, "open")
         elif entry["kind"] == "finding":
             states.setdefault(entry["id"], "open")
-            seen_in[entry["id"]] = entry["commit"]
         elif entry["kind"] == "resolution":
             key = entry["finding"]
-            # Files identical to the ones the finding describes hold no fix, or lost it.
-            closed = entry["outcome"] == "refuted" or (
-                entry["commit"] in merged and trees[seen_in[key]] != trees[commit]
-            )
+            closed = entry["outcome"] == "refuted" or (key, entry["commit"]) in fixes
             states[key] = entry["outcome"] if closed else "open"
     return states
 
@@ -271,7 +333,7 @@ def judge_passes(entries, trees, commit, findings):
     worked, tested = set(), set()
     for entry in entries:
         if entry["kind"] == "finding":
-            raised[entry["by"]].add(entry["id"])
+            raised[entry["by"]].add((entry["id"], trees[entry["commit"]]))
         elif entry["kind"] == "pass":
             readings[entry["by"]] += 1
         else:
@@ -282,8 +344,9 @@ def judge_passes(entries, trees, commit, findings):
     for entry in entries:
         if entry["kind"] != "pass" or trees[entry["commit"]] != trees[commit]:
             continue
-        by, declared = entry["by"], set(entry["findings"])
-        refuted = all(findings[key] == "refuted" for key in declared)
+        by, declared = entry["by"], {(key, trees[commit]) for key in entry["findings"]}
+        refuted = all(findings[key] == "refuted" for key in entry["findings"])
+        # A finding from other files means that the reviewer read those, not these.
         if by in worked or readings[by] > 1 or raised[by] - declared:
             state = "NOT_INDEPENDENT"
         elif (entry["brief"], entry["model"]) not in tested:
@@ -304,18 +367,15 @@ def swarm(args):
     exclusions = [e for e in entries if e["kind"] == "exclude"]
     left_out = [path for e in exclusions for path in e["paths"]]
 
-    def in_scope(name):
-        return {
-            path: blob
-            for path, blob in tree(repo, name).items()
-            if not any(contains(excluded, path) for excluded in left_out)
-        }
+    def in_scope(paths):
+        return {p for p in paths if not any(contains(excluded, p) for excluded in left_out)}
 
-    merged = rev_list(repo, commit)
-    coverage = unread(entries, trees, repo, commit, merged, in_scope)
+    marked = {e["commit"] for e in entries if e["kind"] in {"finding", "reopen"}}
+    history = ancestry(repo, commit, marked)
+    coverage = unread(entries, trees, repo, commit, history, in_scope)
     if not coverage["code"]["total"]:
         raise ValueError("The exclusions leave no files for the swarm to read")
-    findings = judge_findings(entries, trees, commit, merged)
+    findings = judge_findings(entries, merged_fixes(entries, trees, repo, commit, history))
     gates = judge_gates(entries, trees, repo, commit, findings)
     passes = judge_passes(entries, trees, commit, findings)
     open_findings = [key for key, state in findings.items() if state == "open"]

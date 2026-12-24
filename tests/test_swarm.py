@@ -155,7 +155,10 @@ class SwarmTests(unittest.TestCase):
     def test_reopening_a_dependency_requires_another_reading(self):
         self.finish()
         first_round, before = self.log.read_text(), self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "-b", "change")
         changed = self.commit("change", {"src/tax.py": "tax"})
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "change")
         self.refresh("second")
         self.add("reopen", commit=changed, paths=["src/billing/invoice.py"], reason="Its tax rule moved")
         self.assertEqual(self.status()["status"], "READY_FOR_OWNER")
@@ -169,6 +172,13 @@ class SwarmTests(unittest.TestCase):
         self.assertCountEqual(coverage["design"]["next"], [".", "src", "src/billing"])
         self.refresh("third")
         self.assertEqual(self.status()["status"], "READY_FOR_OWNER")
+
+    def test_a_misspelled_path_reopens_nothing_silently(self):
+        for paths in ([".", "src", "src/billing", "src/billing/invoice.py"], ["src/billing/inovice.py"]):
+            self.add("reopen", commit=self.git("rev-parse", "HEAD"), paths=paths, reason="Its tax rule moved")
+        error = self.status()["error"]
+        self.assertIn("line 2", error)
+        self.assertIn("has no src/billing/inovice.py", error)
 
     def test_a_reading_of_an_unmerged_branch_does_not_count(self):
         self.git("checkout", "-q", "-b", "feature")
@@ -191,7 +201,9 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(self.status()["findings"]["fixed"], 1)
         self.git("revert", "--no-edit", fix)
         self.assertEqual(self.status()["findings"]["next"], ["tax"])
-        self.git("reset", "-q", "--hard", "HEAD~")
+        self.commit("unrelated", {"README.md": "readme"})
+        self.assertEqual(self.status()["findings"]["next"], ["tax"])
+        self.git("reset", "-q", "--hard", fix)
 
         accepted = self.log.read_text()
         for change, reason in (
@@ -231,6 +243,34 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(report["findings"]["next"], ["late"])
         self.assertIn("clean passes", report["unmet"])
 
+    def test_a_fix_must_merge_after_the_commit_its_finding_names(self):
+        earlier = self.commit("earlier", {"src/billing/refund.py": "refund v2"})
+        seen = self.commit("seen", {"README.md": "readme"})
+        self.finding("tax")
+        self.git("checkout", "-q", "-b", "fix")
+        unmerged = self.commit("fix", {"README.md": "fixed"})
+        self.git("checkout", "-q", "main")
+        self.commit("unrelated", {"README.md": "readme v2"})
+        for fix in (earlier, seen, unmerged):
+            self.add("resolution", finding="tax", outcome="fixed", commit=fix, by="fixer", confirmed_by="checker")
+            self.assertEqual(self.status()["findings"]["next"], ["tax"])
+
+    def test_restoring_the_files_a_finding_describes_does_not_fix_it(self):
+        self.finding("tax")
+        self.commit("edit", {"src/billing/refund.py": "refund v2"})
+        restored = self.commit("restore", {"src/billing/refund.py": "refund"})
+        self.add("resolution", finding="tax", outcome="fixed", commit=restored, by="fixer", confirmed_by="checker")
+        self.assertEqual(self.status()["findings"]["next"], ["tax"])
+
+    def test_a_pass_covers_the_files_its_reviewer_read(self):
+        self.finish()
+        self.finding("late", by="final-3")
+        self.add("resolution", finding="late", outcome="refuted", reason="The rules differ by law",
+                 by="fixer", confirmed_by="checker")
+        self.commit("unrelated", {"README.md": "readme"})
+        self.final_pass("final-3", findings=["late"])
+        self.assertEqual(self.status()["passes"]["current"][0]["state"], "NOT_INDEPENDENT")
+
     def test_an_earlier_reporter_is_not_a_fresh_reviewer(self):
         self.finish()
         self.finding("early", by="scout")
@@ -252,6 +292,7 @@ class SwarmTests(unittest.TestCase):
     def test_a_flaw_found_at_the_end_requires_a_new_planted_set(self):
         self.finish()
         self.final_pass("final-3", findings=["late"])
+        self.assertIn("clean passes", self.status()["unmet"])
         self.finding("late", by="final-3")
         fix = self.commit("fix", {"src/billing/refund.py": "refund v2"})
         self.add("resolution", finding="late", outcome="fixed", commit=fix, by="fixer", confirmed_by="checker")
