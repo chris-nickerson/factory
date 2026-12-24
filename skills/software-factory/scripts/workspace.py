@@ -24,11 +24,12 @@ def state_root():
     )
 
 
-def git(repo, *args, check=True, env=None):
+def git(repo, *args, check=True, env=None, input=None):
     argv = ["git", "-C", str(repo), *args]
     try:
         return subprocess.run(
-            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=check, env=env
+            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=check, env=env,
+            input=input,
         )
     except FileNotFoundError:
         if check or any(
