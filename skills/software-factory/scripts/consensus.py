@@ -35,6 +35,11 @@ GOALS = {
     "courses of action against it, including leaving things as they are. State the tradeoff and "
     "the first observation that would show the recommendation is wrong.",
 }
+QUESTIONS = {
+    "design": "how something should be built or behave",
+    "diagnosis": "why something happens",
+    "recommendation": "any other decision",
+}
 READ_ONLY = (
     "Investigate read-only. Read applicable repository instructions and relevant source. "
     "Do not change files, contact other agents, or inspect other sessions or run directories. "
@@ -315,7 +320,7 @@ def register(subparsers):
     modes = parser.add_subparsers(dest="consensus_action", required=True)
     for mode in GOALS:
         config = modes.add_parser(
-            mode, help=f"Ask for independent reports on a {mode} question"
+            mode, help=f"Ask for independent reports on {QUESTIONS[mode]}"
         )
         config.add_argument(
             "--repo", type=Path, default=Path.cwd(), help="checkout every participant reads"

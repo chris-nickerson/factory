@@ -16,6 +16,8 @@ The installed skill's `scripts/factory` executable runs these commands. Outside 
 
 ## Ask a neutral question
 
+Use `design` for how something should be built or behave, including a small API choice. Use `diagnosis` for why something happens, and `recommendation` for any other decision, such as whether to do a piece of work at all.
+
 Every participant receives the text of `--task` unchanged. Give it the outcome the caller needs, the observed facts, the constraints already decided, where to find the evidence and the decision you need. Leave out your own leaning, an earlier report's conclusion and which option anyone prefers. A list of two options also steers the answer, so ask what would serve the outcome and include the options only when the caller has limited the choice to them.
 
 For a consequential design, first investigate and resolve open caller preferences, following the [design choice guidance](engineering.md#consequential-design-choices). Put the caller's answers in the task as constraints.
