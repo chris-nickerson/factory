@@ -82,7 +82,7 @@ Factory runs each review, finding verification, simplification and independent r
 factory roles
 ```
 
-The command shows which CLI and model fill each role on your machine and why. Each role also has a model tier. The reviewer uses the most capable family, and repeated simplification and discussion turns use a cheaper one. Override either per run or in a config file. [Roles, harnesses and models](skills/software-factory/references/roles.md) explains the choices. Without any of these CLIs, use the [local workflow](skills/software-factory/references/local.md) to run checks.
+The command shows which CLI and model fill each role on your machine and why. Each role also has a model tier. The reviewer uses the most capable family, and simplification rounds and independent reports use a cheaper one. Override either per run or in a config file. [Roles, harnesses and models](skills/software-factory/references/roles.md) explains the choices. Without any of these CLIs, use the [local workflow](skills/software-factory/references/local.md) to run checks.
 
 ## Update
 
@@ -110,7 +110,7 @@ Factory saves run records outside your project in `~/.local/state/software-facto
 ## Learn more
 
 - [The skill](skills/software-factory/SKILL.md) shows how Factory chooses a procedure and what each procedure allows.
-- [How Factory works](docs/architecture.md) follows a local check, an independent model discussion, and a simplification round.
+- [How Factory works](docs/architecture.md) follows a local check, a set of independent reports, and a simplification round.
 - `factory --help` lists the commands and options.
 
 ## See evidence go stale
