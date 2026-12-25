@@ -37,7 +37,7 @@ Start as many workers as there are independent areas, up to the number whose bui
 
 In the brief, give the goal, the reason for it, the limits and a way to check the result. Leave out the steps. For example:
 
-> You own `src/checkout`, from reading it to merged PRs. Make it match the design in `/path/to/design.md`. Checkout should ask the pricing module for tax, because checkout and billing each have a copy of the rule and the copies disagree. Totals, receipts and saved orders have to stay the same, and `make replay` compares them with the original. Fix anything else that matters while you're there, in as few PRs as a reviewer can comfortably follow. Message me before you change something `src/billing` imports. Another worker will check the refund change before it merges, because it moves money. Time matters, so do other work while a slow test runs. When you're done, tell me what changed, how you know it works and what you left alone.
+> You own `src/checkout`, from reading it to merged PRs. Make it match the design in `/path/to/design.md`. Checkout should ask the pricing module for tax, because checkout and billing each have a copy of the rule. Totals, receipts and saved orders have to stay the same, and `make replay` compares them with the original. Fix anything else that matters while you're there, in as few PRs as a reviewer can comfortably follow. Message me before you change something `src/billing` imports. Another worker will check the refund change before it merges, because it moves money. Time matters, so do other work while a slow test runs. When you're done, tell me what changed, how you know it works and what you left alone.
 
 ## Check the risky changes twice
 
