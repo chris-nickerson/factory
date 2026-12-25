@@ -1,12 +1,12 @@
 # Roles, harnesses and models
 
-Factory hands three jobs to a separate model session: reviewing a change, simplifying a branch, and reaching consensus. Each job is a role. A harness is the agent CLI that runs the session: Codex, Claude Code or Devin. Codex and Claude Code each run one vendor's models. Devin runs models from several vendors, so one Devin install can fill a role with a GPT model and another with a Claude model. Factory decides which harness and model fill each role, tells you why, and lets you override the choice.
+Factory hands three jobs to a separate model session: reviewing a change, simplifying a branch, and answering a question independently for `factory consensus`. Each job is a role. A harness is the agent CLI that runs the session: Codex, Claude Code or Devin. Codex and Claude Code each run one vendor's models. Devin runs models from several vendors, so one Devin install can fill a role with a GPT model and another with a Claude model. Factory decides which harness and model fill each role, tells you why, and lets you override the choice.
 
 | Role | Job | What the harness must provide |
 | --- | --- | --- |
 | `reviewer` | Fills each fresh, read-only turn in a [scoped review](local.md#how-review-findings-affect-the-gate). | Read-only turns |
 | `simplifier` | Edits the branch, runs local tests, then assesses the check results. | Editing, a sandboxed shell, read-only turns and session resume |
-| `consensus-a`, `consensus-b` | Investigate independently, then answer each other. A opens the exchange. | Read-only turns and session resume |
+| `consensus-a`, `consensus-b` | Each answers the same question without seeing the other's [report](consensus.md). | Read-only turns |
 
 ## See what fills each role
 
@@ -53,7 +53,7 @@ A tier names how capable a model the role needs, so the same request works on an
 | Tier | Use it for | Default for |
 | --- | --- | --- |
 | `frontier` | A family for work where one turn carries the whole judgment. | `reviewer` |
-| `standard` | A family for work that repeats across turns and rounds. | `simplifier`, `consensus-a`, `consensus-b` |
+| `standard` | A family for work that repeats across rounds, or that several sessions do side by side. | `simplifier`, `consensus-a`, `consensus-b` |
 | `default` | Whatever model the harness itself would choose. Factory passes no model. | |
 
 Choose the tier for each run from the task, the way you choose a round count. Pass `--tier frontier` to select that tier for every role the command fills, or put a tier in one role's spec.
@@ -122,7 +122,7 @@ With only one harness, Factory still fills every role and states how the result 
 | The reviewer shares a vendor with the writer | The review comes from a fresh session of a related model. It is less independent than a review from another vendor. |
 | The reviewer's independence is unverified | Only one vendor's harness is available and Factory could not tell who wrote the change, or the writer is a Devin host whose model's vendor Factory cannot tell. |
 | The vendor of the reviewer's or a participant's model is unknown | The model is a router or pairing, such as Devin's `adaptive` or `fusion-*`, that no vendor in the policy matches. |
-| Same-model consensus | Both participants use one harness and model. Agreement shows consistency between two sessions. |
+| Same-model consensus | Both participants use one harness and model. Matching reports show consistency between two sessions. |
 | Same-harness consensus, model diversity unverified | Both participants use one harness that does not report its model. |
 | Both consensus participants come from one vendor | The participants use different models from the same vendor. |
 | The role uses the harness default model | The harness could not list its models, so Factory could not resolve the role's default tier. |
