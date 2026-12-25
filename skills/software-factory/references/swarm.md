@@ -11,7 +11,7 @@ Stop when these four things are true of the branch the swarm is improving:
 1. The code matches the approved design, and the code it replaces is deleted.
 2. Users, stored data and other systems get the results they got before, except where the caller approved a change.
 3. The repository's checks pass, and they reject code that breaks the design wherever a standard tool can detect it, such as an import that points the wrong way.
-4. Workers have read all the code in scope, and a reviewer who took no part in the work has found no problem that matters in the finished code.
+4. Workers have read all the code in scope. A reviewer who took no part in the work has read the finished code once, and the problems that matter from that review are fixed and checked.
 
 A problem matters if it makes the program do the wrong thing, breaks the design, or would make a likely change slow or risky enough that fixing it deserves its own PR. Fix smaller problems, such as a vague variable name, in code you are already changing, and leave the rest. You can always find another small improvement, so don't keep the swarm running for them.
 
@@ -27,7 +27,7 @@ Ask the caller again if the design turns out to be wrong, or if a change would a
 
 ## Record what the system does today
 
-Before anyone edits the code, have a command ready that compares what users and other systems get before and after a change. The existing tests may already do most of this. Break the code on purpose once and confirm that the command fails.
+Before anyone edits the code, save what users and other systems get from it today, along with a command that compares a changed version with those results. The existing tests may already do most of this. Break the code on purpose once and confirm that the command fails.
 
 ## Give each worker an area to own
 
@@ -45,7 +45,7 @@ The worker who makes a change runs the repository's required checks and the befo
 
 Get a second check when a change touches saved data, money, security, concurrency, a public contract or anything a user sees, or when it deletes or rewrites tests. Use [`factory review`](local.md) or a worker who didn't write the change, and say what worries you. After the problems are fixed, check the fixes and merge.
 
-Merge each PR when it's ready, before other work conflicts with it. If a check is slow, run it on several finished PRs merged together. If merging publishes the product, as it does for many websites, run that check before you merge.
+Merge each PR when it's ready, before other work conflicts with it. If a check is slow, combine several finished PRs in a temporary worktree and run it there once, before you merge them. Each PR still needs the checks the repository requires.
 
 ## Find out what the workers are waiting for
 
@@ -62,6 +62,6 @@ Keep one file of notes outside the checkout, in a folder that isn't cleared when
 
 ## Finish
 
-When every area is merged, give the finished code, the design and the [four conditions](#know-when-to-stop) to a reviewer who hasn't worked on the swarm. Use the most capable model you have, from another vendor if you can, and ask for every problem that matters. Fix the ones that hold up, check those fixes and stop. If the reviewer shows that the design itself is wrong, take the evidence to the caller instead of starting again.
+When every area is merged, give the finished code, the design and the first three [conditions](#know-when-to-stop) to a reviewer who hasn't worked on the swarm. If the caller asked you not to merge, stop each PR when it is ready for review, let dependent work build on the open PRs, and have the reviewer read them combined in one worktree. Use the most capable model you have, from another vendor if you can, and ask for every problem that matters. Fix the ones that hold up, check those fixes and stop. Don't start a second full review. If the reviewer shows that the design itself is wrong, take the evidence to the caller instead of starting again.
 
 Then tell the caller what a maintainer will find different, which behavior changed, what you decided on their behalf, what you left alone and why, and what you couldn't check.
