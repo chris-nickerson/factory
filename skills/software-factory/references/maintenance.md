@@ -8,7 +8,7 @@ A maintenance loop runs repeated rounds of cleanup on one area of a repository, 
 - reduces the states, branches or concepts a maintainer must hold;
 - moves code to where its callers expect it, or gives it a name that says what it does.
 
-To bring a whole codebase to a target design and keep going until no justified change remains, run an [architecture swarm](swarm.md) instead.
+To rebuild a whole codebase around a target design, run an [architecture swarm](swarm.md) instead.
 
 The caller names the area and when to stop, and can tell the loop not to merge. When to stop is a duration or a deadline, such as "for 8 hours" or "until 8am", or a number of rounds. Without either, run five rounds. By default the loop merges its behavior-preserving refactors once they pass the [merge gates](#tend-earlier-prs-first). When the caller says not to merge, for example "don't merge" or "PRs only", stop each PR at ready for review. The target repository's own instructions decide everything Factory can't know: ticket keys, commit and title conventions, labels, required checks, the merge queue and who may approve. Read them before the first round and follow them in every round.
 
