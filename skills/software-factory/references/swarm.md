@@ -46,16 +46,16 @@ Read the target repository's instructions first. Its ticket keys, commit convent
 
 ### Share the machine
 
-When builds or tests need something only one worker can use, such as a simulator, a port or a setting that every copy of the app reads, have the workers take turns. Give every brief the path of one lock file in the swarm's folder, and have the worker run each build through `lockf -k LOCK COMMAND` on macOS or `flock LOCK COMMAND` on Linux. A script that a worker copies must keep that path, because a copy of the lock protects nothing. Lock each build by itself, not a whole series. A lock that waiters check every few seconds can leave one of them waiting while another worker takes it again and again.
+When builds or tests need something only one worker can use, such as a simulator, a port or a setting that every copy of the app reads, have the workers take turns. Give every brief the path of one lock file in the swarm's folder, and have the worker run each build through `lockf -k LOCK COMMAND` on macOS or `flock LOCK COMMAND` on Linux. If another swarm uses the same thing, agree on one lock file for both. A script that a worker copies must keep the lock's path, because a copy of the lock protects nothing. Lock each build by itself, not a whole series. A lock that waiters check every few seconds can leave one of them waiting while another worker takes it again and again.
 
 Builds that only share the processor, memory and disk don't need to take turns. Check how much of each is free, counting other work on the machine, and run as many at once as there's room for. Check swap too, because a machine can report free memory while it is swapping heavily. Always let each swarm run one, even when the machine is full, because a swarm that waits for a quiet machine may never start. A test runner or a script can fill every core by itself, so give each worker a limit on how many processes it runs at once. If builds wait in a queue, serve them in the order they arrived. When another swarm shares the machine, agree how many cores each one uses.
 
 Put these rules in every brief that runs commands:
 
 - Stop only processes you started, by process ID. Matching a name, as `pkill -f` does, can also stop another swarm's work.
-- Shut down a simulator while its test waits in a queue. Delete the simulators and build folders you created as soon as you no longer need them, after saving your evidence. Many workers' leftovers can fill a disk within hours.
+- Shut down a simulator that only you use while your test waits in a queue. Leave a shared one to whoever holds its lock. Once you've saved your evidence, delete the simulators and build folders you created that nobody still needs. Many workers' leftovers can fill a disk.
 - Write out the full path of whatever you delete. Some hosts block a delete whose target is a shell variable.
-- Install dependencies in your own worktree instead of linking to another worker's, which disappear whenever that worker reinstalls. If yours go missing, a clean-up job on the machine may have cleared them while you were idle. Install them again.
+- Install dependencies in your own worktree. A link to another worker's copy breaks if that copy is removed or rebuilt. If yours go missing, a clean-up job on the machine may have cleared them while you were idle. Install them again.
 
 ## Decide the design first
 
