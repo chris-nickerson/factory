@@ -50,7 +50,7 @@ Tell the caller what each report concluded, where they disagree and which option
 
 If the reports leave more than one good option, start a new run. Its participants are new sessions that know nothing about the last one. Keep only the options still worth choosing, including a better one that a report brought up. Make them concrete enough to compare, such as mockups or sample output, and save them where every participant can open them. Give them neutral names, and don't say which one is current, which one you prefer or that an earlier round happened.
 
-Stop when one option clearly holds up. If the finalists stay close, recommend one and say it was close. When only taste or priorities separate them, give the caller the [choice](engineering.md#consequential-design-choices). When a missing observation separates them, get it or name it, because more opinions can't replace it.
+Repeat until one option clearly holds up. If a fresh round leaves the same finalists level, another won't separate them, so recommend one and say it was close. When only taste or priorities separate them, give the caller the [choice](engineering.md#consequential-design-choices). When a missing observation separates them, get it or name it, because more opinions can't replace it.
 
 ## Status and recovery
 
