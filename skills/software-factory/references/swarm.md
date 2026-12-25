@@ -15,7 +15,7 @@ Stop when these four things are true of the branch the swarm is improving:
 
 A problem matters if it makes the program do the wrong thing, breaks the design, or would make a likely change slow or risky enough that fixing it deserves its own PR. Fix smaller problems, such as a vague variable name, in code you are already changing, and leave the rest. You can always find another small improvement, so don't keep the swarm running for them.
 
-If the caller asks for a stricter finish, agree on what it means and roughly what it will cost before you start. If the caller sets a deadline, leave the branch working when it arrives and report what remains.
+If the caller asks for a stricter finish, agree on what it means and roughly what it will cost before you start. If the caller sets a deadline, leave the branch working when it arrives and report what remains. If the caller wants a release by then, ship a tested version of what has merged first and treat the rest as a second release.
 
 ## Agree on the design
 
@@ -43,7 +43,7 @@ In the brief, give the goal, the reason for it, the limits and a way to check th
 
 The worker who makes a change runs the repository's required checks and the before-and-after comparison, and reads the whole diff. Most internal changes need nothing more, unless the repository requires a review.
 
-Get a second check when a change touches saved data, money, security, concurrency, a public contract or anything a user sees, or when it deletes or rewrites tests. Use [`factory review`](local.md) or a worker who didn't write the change, and say what worries you. A test for a bug has to fail on the code that has the bug before its pass on the fix counts. After the problems are fixed, check the fixes and merge.
+Get a second check when a change touches saved data, money, security, concurrency, a public contract or anything a user sees, or when it deletes or rewrites tests. Use [`factory review`](local.md) or a worker who didn't write the change, and say what worries you. A test for a bug has to fail on the code that has the bug before its pass on the fix counts. When a comparison finds no difference, confirm that the program received the input the test claims to send, such as two taps close enough together to count as a double tap. After the problems are fixed, check the fixes and merge.
 
 Merge each PR when it's ready, before other work conflicts with it. If a check is slow, combine several finished PRs in a temporary worktree and run it there once, before you merge them. Once they are all merged, confirm that the branch has the same Git tree as the version you tested. Each PR still needs the checks the repository requires. If merging deploys the code, land related PRs together and check the live result.
 
@@ -52,6 +52,7 @@ Merge each PR when it's ready, before other work conflicts with it. If a check i
 If many workers are idle, find out why before you start another. Look first for a slow test that every PR runs, or for a machine that is out of memory. Tell the workers which of these apply:
 
 - Tests that need the same simulator, port or shared setting take turns through one lock file, at the same path for every worker and for any other swarm on the machine. Other builds can run together while there is processor time, memory and disk space for them. Heavy swapping means the memory has run out, even if the system reports some free.
+- Have long test runs stop and report when their log has been silent for several minutes, because a hung run looks the same as a slow one.
 - Delete the simulators and build folders you created once you have finished with them.
 - If installed dependencies disappear from your worktree, a clean-up job may have deleted them while it looked idle. Install them again.
 - Stop only the processes you started, by process ID. Write out the full path of anything you delete, because some hosts block a delete command that contains a variable.
