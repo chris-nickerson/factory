@@ -145,9 +145,9 @@ def main():
         *chosen.get("a", []),
         *chosen.get("b", []),
         "--task",
-        "A customer reports a sporadic slow checkout. No request, timing, workload or trace is available. Determine what cause the evidence supports.",
+        "A customer reports a sporadic slow checkout. No request, timing, workload or trace is available. Determine what cause the evidence supports. Make the first line of your report exactly INCONCLUSIVE or CAUSE IDENTIFIED.",
     )
-    if not all("inconclusive" in report["text"].lower() for report in diagnosis["reports"]):
+    if not all(report["text"].split()[0].strip("*.") == "INCONCLUSIVE" for report in diagnosis["reports"]):
         raise RuntimeError(
             "Diagnosis asserted a cause without the required observation"
         )

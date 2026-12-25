@@ -303,6 +303,22 @@ harness._supervise(Path(sys.argv[1]))
             self.assertIn("frozen subject", result["reason"])
         self.assertEqual(2, len(self.calls))
 
+    def test_source_edited_during_the_investigation_stays_invalid_when_restored(self):
+        edit = self.repo / "edit.txt"
+        turn = self.turn
+
+        def edit_during(provider, **call):
+            turn(provider, **call)
+            edit.touch()
+
+        with patch.object(consensus, "run_turn", edit_during):
+            self.start()
+        edit.unlink()
+        run = next((self.data / "consensus").iterdir()).name
+        for action in ("status", "resume"):
+            code, result = self.invoke(action, run)
+            self.assertEqual((2, "blocked"), (code, result["status"]))
+
     def test_write_workflow_prevents_consensus_launch(self):
         with consensus.workspace_lock(self.repo):
             code, report = self.start()

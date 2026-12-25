@@ -47,6 +47,7 @@ READ_ONLY = (
     "Report which evidence you personally inspected and any unavailable checks."
 )
 SCHEMA = 4
+SOURCE_CHANGED = "Repository changed during the investigation. Start a new run."
 
 
 class ConsensusError(RuntimeError):
@@ -204,6 +205,8 @@ def _run_together(jobs):
     def run(index, job):
         try:
             job()
+        except OSError as error:
+            failures[index] = ConsensusError(str(error))
         except BaseException as error:
             failures[index] = error
 
@@ -271,6 +274,8 @@ def _view(directory, message=None):
         ]
     if discussion := sorted(directory.glob("turn_*.md")):
         result["earlier_discussion"] = [str(path) for path in discussion]
+    if (directory / "source_changed").exists():
+        message = SOURCE_CHANGED
     if message:
         result.update(status="blocked", reason=message)
     return result
@@ -280,6 +285,8 @@ def _drive(directory):
     meta = _load(directory / "run.json")
     plan = _plan(meta)
     repo = Path(meta["repo"])
+    if (directory / "source_changed").exists():
+        raise ConsensusError(SOURCE_CHANGED)
     if snapshot(repo) != meta["subject"]:
         raise ConsensusError(
             "Repository differs from the frozen subject. Start a new run for this revision."
@@ -299,9 +306,9 @@ def _drive(directory):
             if receipt and not path.exists():
                 _publish(path, receipt["text"])
     if snapshot(repo) != meta["subject"]:
-        raise ConsensusError(
-            "Repository changed during the investigation. Start a new run."
-        )
+        # Restoring the files later can't show what each participant read.
+        (directory / "source_changed").touch()
+        raise ConsensusError(SOURCE_CHANGED)
     return _view(directory)
 
 

@@ -38,11 +38,11 @@ Two reports are enough for most questions. When the answer depends on whose need
   --task 'Decide what a user sees when an export fails partway.'
 ```
 
-Each viewpoint gets one report. A takes the first, B the second, A the third and so on. Name a person or a concern rather than a position: "someone who prefers retries" has already answered the question.
+Give at least two, because a single report leaves you nothing to compare. Each viewpoint gets one report. A takes the first, B the second, A the third and so on. Name a person or a concern rather than a position: "someone who prefers retries" has already answered the question.
 
 ## Read every report, then recommend
 
-1. Read each report to the end before you form a view. The JSON result has the full text of each one under `reports`, with its viewpoint, harness and model, and `path` names a Markdown copy.
+1. Read each report to the end before you form a view. The JSON result has the full text of each one under `reports`, with its viewpoint, harness and model, and `path`, when present, names a Markdown copy.
 2. Compare the reasons and evidence. A finding in one report can outweigh a conclusion shared by the rest, and models often share blind spots, so don't count votes. When reports differ on a fact, check it yourself.
 3. Tell the caller what each report concluded and why, one by one, and where they disagree. Do this even when you reject a report.
 4. Make one recommendation. Name the evidence that decided it, the strongest alternative and what would change your mind. Mark any idea that is yours and appears in no report.
