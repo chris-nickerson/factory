@@ -1,8 +1,8 @@
 # Independent reports on one question
 
-Use this workflow when the request or your chosen delivery route calls for more than one model to work on a design, a diagnosis or another recommendation. `factory consensus` gives the same question to separate read-only sessions, by default one GPT and one Claude, and returns every report in full. The sessions never see each other's work. You are the coordinator: you read all the reports and make one recommendation from them.
+Use this workflow when the request or your chosen delivery route calls for more than one opinion on a design, a diagnosis or another decision. `factory consensus` gives the same question to separate read-only sessions, by default one GPT and one Claude, and returns every report in full. You are the coordinator. Read the reports, and if they settle the question, recommend. If they don't, narrow the field and ask new participants.
 
-The reports aren't sent back for debate, because the replies stop being independent. In one saved run, two models opened with opposite designs. One then accepted the other's design without giving a reason, and the run reported that they agreed. Two reports that still disagree tell the caller more than that agreement did.
+The participants never see each other's reports, because a model that reads another's answer can give way to it. In one saved run, two models opened with opposite designs, then one accepted the other's without giving a reason. Two honest reports that disagree tell you more.
 
 The installed skill's `scripts/factory` executable runs these commands. Outside the Factory repository, use it in place of `./factory`. `RUN_ID` is the ID that Factory prints when a run starts.
 
@@ -18,11 +18,11 @@ The installed skill's `scripts/factory` executable runs these commands. Outside 
 
 Use `design` for how something should be built or behave, including a small API choice. Use `diagnosis` for why something happens, and `recommendation` for any other decision, such as whether to do a piece of work at all.
 
-Every participant receives the text of `--task` unchanged. Give it the outcome the caller needs, the observed facts, the constraints already decided, where to find the evidence and the decision you need. Leave out your own leaning, an earlier report's conclusion and which option anyone prefers. A list of two options also steers the answer, so ask what would serve the outcome and include the options only when the caller has limited the choice to them.
+Every participant receives the text of `--task` unchanged. Give it the outcome the caller needs, the observed facts, the constraints already decided, where to find the evidence and the decision you need. Leave out your own leaning and what anyone else concluded. Start with an open question, unless the caller has already limited the options, because a list hides the ones you didn't think of.
 
 For a consequential design, first investigate and resolve open caller preferences, following the [design choice guidance](engineering.md#consequential-design-choices). Put the caller's answers in the task as constraints.
 
-The driver gives each participant read access to the target checkout, so use this workflow only where sending the task to those harnesses is in scope. Some checks need capabilities that a read-only session lacks. Supply a neutral reproduction artifact before starting, or expect the reports to name the missing observation. Each harness's read and isolation guarantees apply, and the native host determines filesystem isolation. Factory never delivers one report to another participant, and the instructions tell each participant not to look for other sessions or run directories.
+The driver gives each participant read access to the target checkout, so use this workflow only where sending the task to those harnesses is in scope. Some checks need capabilities that a read-only session lacks. Supply a neutral reproduction artifact before starting, or expect the reports to name the missing observation. Each harness's read and isolation guarantees apply, and the native host determines filesystem isolation. Factory tells each participant not to look for other sessions or run directories.
 
 ## Choose the participants and viewpoints
 
@@ -42,12 +42,15 @@ Give at least two, because a single report leaves you nothing to compare. Each v
 
 ## Read every report, then recommend
 
-1. Read each report to the end before you form a view. The JSON result has the full text of each one under `reports`, with its viewpoint, harness and model, and `path`, when present, names a Markdown copy.
-2. Compare the reasons and evidence. A finding in one report can outweigh a conclusion shared by the rest, and models often share blind spots, so don't count votes. When reports differ on a fact, check it yourself.
-3. Tell the caller what each report concluded and why, one by one, and where they disagree. Do this even when you reject a report.
-4. Make one recommendation. Name the evidence that decided it, the strongest alternative and what would change your mind. Mark any idea that is yours and appears in no report.
+Read each report to the end before you form a view. The JSON result has the full text of each one under `reports`, with its viewpoint, harness and model, and `path`, when present, names a Markdown copy. Compare the reasons and evidence rather than counting votes, since models often share blind spots. When reports differ on a fact, check it yourself.
 
-The caller, or whoever the caller delegated to, makes the decision. If a disagreement depends on the caller's preference, bring it to them as a [design choice](engineering.md#consequential-design-choices). If it depends on a missing observation, get that observation, or report the diagnosis as inconclusive and name it. When a new question appears, ask it in a new run in neutral terms, without the earlier conclusions. To implement an accepted design, start a separate change workflow within the user's authorization.
+Tell the caller what each report concluded, where they disagree and which option you recommend. Name the evidence that decided it, the strongest alternative and what would change your mind. Mark any idea that is yours and appears in no report. The caller, or whoever the caller delegated to, makes the decision. To implement an accepted design, start a separate change workflow within the user's authorization.
+
+## Narrow the field and ask again
+
+If the reports leave more than one good option, start a new run. Its participants are new sessions that know nothing about the last one. Keep only the options still worth choosing, including a better one that a report brought up. Make them concrete enough to compare, such as mockups or sample output, and save them where every participant can open them. Give them neutral names, and don't say which one is current, which one you prefer or that an earlier round happened.
+
+Stop when one option clearly holds up. If the finalists stay close, recommend one and say it was close. When only taste or priorities separate them, give the caller the [choice](engineering.md#consequential-design-choices). When a missing observation separates them, get it or name it, because more opinions can't replace it.
 
 ## Status and recovery
 
