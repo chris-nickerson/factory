@@ -308,16 +308,21 @@ harness._supervise(Path(sys.argv[1]))
         turn = self.turn
 
         def edit_during(provider, **call):
-            turn(provider, **call)
             edit.touch()
+            turn(provider, **call)
+
+        # A failed report must not hide the edit from the report that succeeded.
+        self.failing = {"claude": HarnessError("offline")}
 
         with patch.object(consensus, "run_turn", edit_during):
             self.start()
         edit.unlink()
+        self.failing = {}
         run = next((self.data / "consensus").iterdir()).name
         for action in ("status", "resume"):
             code, result = self.invoke(action, run)
             self.assertEqual((2, "blocked"), (code, result["status"]))
+        self.assertEqual(2, len(self.calls))
 
     def test_write_workflow_prevents_consensus_launch(self):
         with consensus.workspace_lock(self.repo):

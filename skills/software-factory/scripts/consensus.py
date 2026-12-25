@@ -291,6 +291,7 @@ def _drive(directory):
         raise ConsensusError(
             "Repository differs from the frozen subject. Start a new run for this revision."
         )
+    failure = None
     try:
         _run_together(
             [
@@ -299,16 +300,19 @@ def _drive(directory):
                 if _finished(directory, meta, report) is None
             ]
         )
-    finally:
-        for report in plan:
-            receipt = _finished(directory, meta, report)
-            path = directory / f"{report['id']}.md"
-            if receipt and not path.exists():
-                _publish(path, receipt["text"])
+    except RuntimeError as error:
+        failure = error
     if snapshot(repo) != meta["subject"]:
         # Restoring the files later can't show what each participant read.
         (directory / "source_changed").touch()
-        raise ConsensusError(SOURCE_CHANGED)
+        raise ConsensusError(SOURCE_CHANGED) from failure
+    for report in plan:
+        receipt = _finished(directory, meta, report)
+        path = directory / f"{report['id']}.md"
+        if receipt and not path.exists():
+            _publish(path, receipt["text"])
+    if failure:
+        raise failure
     return _view(directory)
 
 
@@ -342,7 +346,7 @@ def register(subparsers):
             action="append",
             default=[],
             metavar="TEXT",
-            help="a person or concern to answer from; repeat it for one report each, "
+            help="a person or concern to answer from; give two or more for one report each, "
             "alternating between the participants (default: one report from each participant)",
         )
         # Accept invocations generated for the old CLI without limiting agents.
