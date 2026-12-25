@@ -22,7 +22,7 @@ Describe the outcome you want. You don't need to name a procedure.
 | --- | --- | --- |
 | Understand | Diagnose a stall or slow operation | Collect a live trace or analyze the one you supply, identify the cause, and measure a repair when requested. |
 | | Understand a diff | Get an offline HTML walkthrough that follows the behavior and links to the captured edits. [Diff walkthroughs](skills/software-factory/references/walkthroughs.md) |
-| Decide | Decide between designs or diagnose a hard problem | Have two models investigate independently, then compare the evidence behind their conclusions. |
+| Decide | Decide between designs, diagnose a hard problem or get a second opinion | Have GPT and Claude, or several viewpoints, each work on the same question without seeing the others' answers. Your agent then tells you what each one said and makes one recommendation. [Independent reports](skills/software-factory/references/consensus.md) |
 | | Try a design or match a reference UI | Build a disposable prototype to settle the decision, or render both versions to check visual parity. |
 | | Coordinate a migration across several branches | Show which pieces can start, which depend on earlier work, and which need fresh evidence when you pick the project back up. [Plan a multi-stage change](skills/software-factory/references/plans.md) |
 | Build | Fix a bug or build a change | Confirm the behavior through a real entry point, make the change, and show what happens afterward. |
@@ -72,11 +72,11 @@ Open one of your repositories in a new coding-agent session, then ask for the ou
 
 > Use Software Factory to reproduce this bug, fix it, and verify it through the public entry point. Keep the change local.
 
-> Use Software Factory to get a second diagnosis from another model. Stay read-only and tell me what observation would settle the disagreement.
+> Use Software Factory to get a second diagnosis from another model. Stay read-only and tell me what each one concluded and what observation would settle any disagreement.
 
 ### Which model does which job
 
-Factory runs each review, finding verification, simplification and discussion turn through an agent CLI you have installed. Factory supports Codex, Claude Code and Devin, and you can start it from any of them. A review is worth more when the reviewer isn’t the model that wrote the change, so with Codex and Claude Code installed Factory has Claude simplify and Codex review, and pairs the two for a design or diagnosis. Devin runs several vendors' models, so Devin alone can fill every role, with a GPT model and a Claude model for the two sides of a discussion. Name the model you want, such as `--reviewer devin:gpt-6-2-astra`. With one single-vendor CLI installed, everything still runs and Factory tells you which assurance is reduced, such as a review from the same vendor as the author.
+Factory runs each review, finding verification, simplification and independent report through an agent CLI you have installed. Factory supports Codex, Claude Code and Devin, and you can start it from any of them. A review is worth more when the reviewer isn’t the model that wrote the change, so with Codex and Claude Code installed Factory has Claude simplify and Codex review, and asks both for independent reports on a design, diagnosis or recommendation. Devin runs several vendors' models, so Devin alone can fill every role, with a GPT model and a Claude model for a pair of independent reports. Name the model you want, such as `--reviewer devin:gpt-6-2-astra`. With one single-vendor CLI installed, everything still runs and Factory tells you which assurance is reduced, such as a review from the same vendor as the author.
 
 ```sh
 factory roles

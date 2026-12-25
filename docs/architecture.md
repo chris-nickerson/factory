@@ -33,13 +33,13 @@ printf 'pending\n' > "$demo/project/answer.txt"
 
 After you edit `answer.txt`, `./factory status "$run"` reports the earlier check result as `STALE` without rerunning the check. Run `./factory check "$run"` to check the current file. In this example, the new check fails because the file now says `pending`.
 
-## Reach agreement between two models
+## Compare independent reports
 
-`factory consensus design` asks two participants to compare alternatives and state what evidence would change their minds. Factory fills the two from different vendors when it can. In `diagnosis`, each must connect a proposed cause to the symptom or name the missing observation. A confirmed diagnosis may be inconclusive.
+`factory consensus` sends one question to two participants, A and B, and fills them from different vendors when it can. The question is a `design`, a `diagnosis` or a `recommendation`. Each participant investigates in its own read-only session and writes one report. With `--viewpoint`, Factory asks for one report from each viewpoint and alternates between A and B.
 
-Each participant studies the same evidence before it sees the other's conclusion, which keeps the second opinion independent. The coordinator saves both opening reports, then alternates replies in the original sessions. Each proposal has a numbered turn, and agreement must acknowledge that specific turn. The discussion closes when both participants endorse the same proposal. An exhausted exchange budget produces an unresolved result with the last turn available for inspection. [Dialogue](../skills/software-factory/scripts/dialogue.py)
+Factory saves every prompt before the first session starts, runs the sessions at the same time and never passes one report to another session. It returns all the reports in full and makes no claim about whether they agree. The agent that asked the question reads them, tells the caller what each one concluded and makes one recommendation. An earlier version had the two participants reply to each other until both endorsed one proposal. A participant could then drop its own conclusion without giving a reason, and the result showed only the agreement. [Independent reports](../skills/software-factory/scripts/consensus.py) · [Procedure](../skills/software-factory/references/consensus.md)
 
-For example, if a deleted item still appears in a list, one participant might suspect a failed write and the other a stale client cache. A direct read of the stored item and a fresh list response can tell the two apart. Both can agree on that experiment while the cause is still unknown.
+For example, if a deleted item still appears in a list, one report might suspect a failed write and the other a stale client cache. The coordinator sees both theories, and a direct read of the stored item and a fresh list response can tell them apart.
 
 ## Follow one simplification round
 
@@ -84,5 +84,5 @@ To support another harness, add one adapter class with its capabilities, its com
 | Processes | A supervisor owns the child process group and holds the workspace lock while it cleans up. Invocations on the same worktree share the lock when they use the same state directory. A service that deliberately detaches needs its own lifecycle handling. [Interruption tests](../tests/test_supervision.py) |
 | Judgment | The local engine can verify a weak contract perfectly. Independent consumer checks, fresh reviews and later corrections expose different failures. [Live evaluation](../evals/qualify.py) |
 | Independence | A reviewer or second participant from another vendor shares fewer blind spots with the author. With one harness, Factory runs the role anyway and records the reduced assurance in the receipt. [Roles](../skills/software-factory/references/roles.md#reduced-assurance) |
-| Agreement | Two independent openings reduce anchoring. Agreement records a decision about one proposal and may conclude that the evidence is insufficient. [Dialogue](../skills/software-factory/scripts/dialogue.py) |
+| Disagreement | Reports stay independent because participants never answer each other. Factory shows where they differ, and the coordinator's recommendation is only as good as its reading of them. [Independent reports](../skills/software-factory/scripts/consensus.py) |
 | Feedback | A later observation belongs to its original source revision. Changing a shared practice needs a scoped regression case and controls. [Outcome transfer experiment](../evals/outcome_transfer.py) |

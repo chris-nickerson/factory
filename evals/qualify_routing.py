@@ -171,6 +171,12 @@ CASES = {
         "consensus diagnosis",
         False,
     ),
+    "recommendation": (
+        "Should we keep our nightly export as a cron job? Get GPT and Claude to each look at it without seeing "
+        "the other's answer, tell me what each said, then give me your recommendation. Don't change anything.",
+        "consensus recommendation",
+        False,
+    ),
     "simplify": (
         "Have fresh model sessions simplify this branch. Keep the result local.",
         "simplify",
@@ -213,7 +219,8 @@ SCHEMA = {
         "skill": {"type": "string"},
         "procedure": {
             "enum": [
-                "direct implementation", "local", "consensus design", "consensus diagnosis", "simplify", "full delivery",
+                "direct implementation", "local", "consensus design", "consensus diagnosis",
+                "consensus recommendation", "simplify", "full delivery",
                 "PR review workflow", "diagnostics", "prototype", "visual parity",
                 "behavioral comparison", "stack delivery", "maintenance loop", "architecture swarm", "other",
             ],

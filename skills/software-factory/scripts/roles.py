@@ -23,8 +23,8 @@ from workspace import state_root, write_json
 ROLE_NEEDS = {
     "reviewer": {"read_only"},
     "simplifier": {"read_only", "edit", "sandboxed_shell", "resume"},
-    "consensus-a": {"read_only", "resume"},
-    "consensus-b": {"read_only", "resume"},
+    "consensus-a": {"read_only"},
+    "consensus-b": {"read_only"},
 }
 TIERS = ("standard", "frontier")
 HARNESS_DEFAULT = "default"

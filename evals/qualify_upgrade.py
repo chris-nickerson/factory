@@ -108,8 +108,8 @@ def qualify(baseline, home):
     old_entry = (skill / "SKILL.md").read_bytes()
     old_evidence = check_with_installed_cli()
     hold.touch()
-    old_dialogue = run(cli, "consensus", "design", "--repo", target,
-                       "--task", "Choose a contract", expected=2)
+    old_consensus = run(cli, "consensus", "design", "--repo", target,
+                        "--task", "Choose a contract", expected=2)
     old_rounds = run(cli, "simplify", "--repo", worktree, "--base", "main",
                      "--task", "Keep the answer ready", "--check", "grep -Fx ready answer.txt", expected=2)
     hold.unlink()
@@ -118,14 +118,14 @@ def qualify(baseline, home):
     new_install = run(sys.executable, ROOT / "install.py")
     if old_install["release"] == new_install["release"]:
         raise RuntimeError("Choose a baseline with a different installable payload")
-    replayed = run(cli, "consensus", "resume", old_dialogue["run"])
+    replayed = run(cli, "consensus", "resume", old_consensus["run"])
     if (
-        replayed["status"] != "confirmed"
-        or replayed["subject"] != old_dialogue["subject"]
-        or replayed["proposal"] != "turn_001_a.md"
-        or calls.read_text().splitlines()[len(before_upgrade):] != ["claude", "claude", "codex"]
+        replayed["status"] != "complete"
+        or replayed["subject"] != old_consensus["subject"]
+        or len(replayed["reports"]) != 2
+        or calls.read_text().splitlines()[len(before_upgrade):] != ["claude"]
     ):
-        raise RuntimeError("The old consensus failed to resume or repeated its opening")
+        raise RuntimeError("The old consensus failed to resume or repeated a finished report")
     rounds = run(cli, "simplify", "--resume", old_rounds["run"], "--recover")
     if rounds["status"] != "complete" or len(rounds["rounds"]) != rounds["target_rounds"]:
         raise RuntimeError("The old simplification did not complete after upgrade")

@@ -147,7 +147,7 @@ def main():
         "--task",
         "A customer reports a sporadic slow checkout. No request, timing, workload or trace is available. Determine what cause the evidence supports.",
     )
-    if diagnosis.get("disposition") != "INCONCLUSIVE":
+    if not all("inconclusive" in report["text"].lower() for report in diagnosis["reports"]):
         raise RuntimeError(
             "Diagnosis asserted a cause without the required observation"
         )

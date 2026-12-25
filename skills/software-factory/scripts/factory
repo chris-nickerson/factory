@@ -53,7 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 def main():
     import comparison
-    import dialogue
+    import consensus
     import doctor
     import evidence
     import plan
@@ -101,7 +101,7 @@ def main():
     )
     upgrade.set_defaults(action=update, render=render_update)
     plan.register(sub)
-    dialogue.register(sub)
+    consensus.register(sub)
     evidence.register(sub)
     rounds.register(sub)
     comparison.register(sub)
